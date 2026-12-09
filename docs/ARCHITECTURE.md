@@ -220,3 +220,29 @@ Any data-backed widget or artifact block uses `createDataEnvelope` / `DataSource
    - **Companion mod (`mods/herdr-ui-toast/`):** Renders semantic notifications for `info` (`ansi4`), `success` (`ansi2`), `warning` (`ansi3`), and `error` (`ansi1`) with bundled Lucide-style status SVGs (`info.svg`, `success.svg`, `warning.svg`, `error.svg`, `close.svg`), Escape-key dismissal, explicit close button, optional clickable `action` (`herdr.run(action.name, action.args)`), and `alert`/`status` accessibility roles.
    - Defaults to `mod: "herdr-ui-toast"` and accepts `{ mod: "workbench-toast" }` (or any custom toast mod name) via `config.mod`.
    - All transport calls guard `checking()` so `herdr-app check` never triggers notifications or opens overlay windows.
+
+## Gallery installation and visibility
+
+`bin/gallery.mjs` owns gallery installation; component copy/sync remains in
+`bin/herdr-ui.mjs`. The installation includes three independent native mods:
+`herdr-ui`, `herdr-ui-toast`, and `herdr-ui-launcher`. No Workbench imports are
+needed. Name collisions allocate new names and stamp asset/transport references.
+
+Before installation, each of the six gallery sections and both companion mods
+is checked in a temporary directory using the installed native runtime. Managed
+writes have original bytes, hashes and backups under `.herdr-ui/`. Local edits
+block conflicting updates/removal. Uninstall restores pre-existing content and
+keeps consumer mods/agent skills separate.
+
+A compatible personal `panel`/`panel-body` composition gets a gallery child.
+Shipped layouts are cloned first. Other layouts retain their tree beside a
+standalone right panel. The launcher supplies native navigation when Workbench's
+panel tabs are absent. Its palette action reveals the same panel. Layout IDs and
+config are generated on the destination machine.
+
+The CLI distinguishes copied files from an acknowledged rendered view. It sends
+`<gallery-mod>.gallery-ready:<request-id>` after selecting/showing the panel and
+waits for `workbench.ui.gallery.<gallery-mod>.state.request` to match. The gallery
+publishes this snapshot after constructing its native element tree. A missing
+acknowledgement produces an installed-but-not-ready result. Source-only checks
+and persisted snapshots alone do not establish visible readiness.

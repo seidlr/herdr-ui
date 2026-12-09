@@ -1,11 +1,37 @@
 ---
 name: herdr-ui
-description: Build native GPUI components and mods for Herdr desktop using the standalone herdr-ui library and zero-dependency registry CLI (`npx herdr-ui`). Use when scaffolding or adding UI primitives, forms, dialogs/drawers, sparklines, data tables, time-series charts, tabs, command palettes, or semantic toasts (`herdr-ui-toast`) inside a Herdr mod.
+description: Install and explore the Herdr UI native component gallery, or build Herdr GPUI mods with its component registry. Use for herdr-ui installation, gallery access, and adding its components to a mod.
 ---
 
 # Herdr UI (`herdr-ui`)
 
 Use `herdr-ui` to build native GPUI interfaces inside [Herdr](https://herdr.dev) desktop mods without writing low-level layout boilerplate from scratch.
+
+## Installing or trying the gallery
+
+When the user gives this repository and asks to install or try Herdr UI, run
+`node bin/herdr-ui.mjs install` from the checkout. For a published npm release,
+use `npx herdr-ui@latest install`. The package is not published yet; do not claim
+an npm install works until a release exists. Do not substitute `init my-mod` or
+`skill install`: those serve component development and agent discovery.
+
+The installer validates every gallery section, preserves existing terminals and
+sidebars, and opens a native right panel. It works without Herdr Workbench.
+`--home` / `HERDR_APP_HOME` selects the destination; `--app` selects an executable.
+A repository link and an npm command should reach this same installer, rather
+than prompting an agent to improvise file copies or layout changes.
+
+Distinguish the output's `ready: true` live render acknowledgement from installed
+files. If Herdr is closed, explain the reported next step: open Herdr and run
+`herdr-ui open`. The palette entry **Herdr UI: Open Gallery** reveals the existing
+panel. `update` without a mod name updates the gallery; `remove` restores the
+recorded original files/layout. Local edits block conflicting updates/removal.
+Use `--dry-run` to inspect a plan. Agent skills and consumer mods are separate
+and are not removed with the gallery.
+
+The gallery supports component search, copyable examples/add commands, compact
+category navigation, and an expanded view. Its data is illustrative. Move to the
+component workflow below when the user wants to build with a chosen component.
 
 ## Herdr Mod Sandbox Rules
 

@@ -1,17 +1,13 @@
 {
   "place": "none",
+  "panel": {
+    "id": "herdr-ui",
+    "title": "Herdr UI",
+    "icon": "mods/herdr-ui/ui/icons/layers.svg",
+    "width": 100
+  },
   "overlay": {
     "width": 760,
     "height": 640
-  },
-  "palette": [
-    {
-      "title": "Herdr UI: Component Library",
-      "command": "mod.open",
-      "args": {
-        "name": "herdr-ui"
-      },
-      "words": "ui components library daisy shadcn buttons forms cards table chart"
-    }
-  ]
+  }
 }

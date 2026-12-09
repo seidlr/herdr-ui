@@ -1,8 +1,10 @@
 import { View, div } from "gpui-kit";
-import { InputState, TextareaState, ScrollHandle, h_flex, v_flex } from "gpui-base";
-import { checking, theme } from "herdr";
+import { Input, InputState, TextareaState, ScrollHandle, h_flex, v_flex } from "gpui-base";
+import { checking, closeOverlay, nextCommand, openOverlay, props as modProps, settings, shared, theme } from "herdr";
+import { GALLERY_SECTIONS, GALLERY_EXAMPLES, searchExamples } from "./gallery-catalog.js";
 import {
   UIHost,
+  uiConfig,
   scopeUI,
   text,
   Icon,
@@ -561,8 +563,16 @@ function makeShowcaseArtifactDocument() {
 
 export default class HerdrUIShowcase extends View {
   init(props, cx) {
+    props = { ...(modProps() ?? {}), ...(props ?? {}) };
+    this.compact = Boolean(props?.compact);
+    this.width = this.compact ? 520 : 900;
+    this.expanded = Boolean(props?.expanded);
     this.ui = new UIHost();
     this.pageScroll = this.ui.track(ScrollHandle.new());
+    this.searchInput = this.ui.track(InputState.new({ placeholder: "Search components: table, button, chart…", value: props?.search ?? "" }));
+    this.searchInput.on("change", (_event, cx) => cx.notify());
+    this.showExample = Boolean(props?.showExample);
+    this.exampleId = props?.exampleId ?? null;
 
     // Primitive demo state
     this.loadingDemo = false;
@@ -627,7 +637,9 @@ export default class HerdrUIShowcase extends View {
 
     // Tab strip
     const validTabs = ["primitives", "forms", "data", "widgets", "flow", "quickstart"];
-    const initialTab = validTabs.includes(props?.tab) ? props.tab : "primitives";
+    const savedTab = !checking() ? localStorage.getItem("gallery.section") : null;
+    const requestedTab = props?.tab ?? savedTab;
+    const initialTab = validTabs.includes(requestedTab) ? requestedTab : "primitives";
     this.tabs = this.ui.use(
       new TabStripController(),
       {
@@ -635,22 +647,55 @@ export default class HerdrUIShowcase extends View {
         value: initialTab,
         variant: "pill",
         accessibilityLabel: "Herdr UI showcase sections",
-        items: [
-          { id: "primitives", label: "Primitives", icon: "layers" },
-          { id: "forms", label: "Forms & Overlays", icon: "edit" },
-          { id: "data", label: "Data & Charts", icon: "activity" },
-          { id: "widgets", label: "P1 Widgets", icon: "inspect" },
-          { id: "flow", label: "Flow & Artifacts", icon: "branch" },
-          { id: "quickstart", label: "Quick Start", icon: "check" },
-        ],
+        items: GALLERY_SECTIONS,
         onChange: (nextTab, cx) => {
           this.pageScroll.scroll_to_item(0);
           this.lastEvent = `Switched to tab: ${nextTab}`;
+          this.rememberSection();
           cx.notify();
         },
       },
       cx
     );
+
+    this.sectionSelect = this.ui.use(
+      new SelectController(),
+      {
+        id: "showcase-section",
+        label: "Component category",
+        value: initialTab,
+        options: this.tabs.items.map(item => ({ value: item.id, label: item.label, icon: item.icon })),
+        onChange: (value, cx) => {
+          this.tabs.setValue(value, cx);
+          this.pageScroll.scroll_to_item(0);
+          this.lastEvent = `Switched to tab: ${value}`;
+          this.rememberSection();
+          cx.notify();
+        },
+      },
+      cx
+    );
+    this.exampleSelect = this.ui.use(new SelectController(), {
+      id: "showcase-example", label: "Example component", options: [],
+      onChange: (value, cx) => { this.exampleId = value; cx.notify(); },
+    }, cx);
+    if (!checking()) cx.spawn(async cx => {
+      for (;;) {
+        const command = await nextCommand();
+        if (command.startsWith("section:")) {
+          this.update({ tab: command.slice(8) });
+          this.pageScroll.scroll_to_item(0);
+          cx.notify();
+        }
+        if (command.startsWith("gallery-ready:")) { this.readyRequest = command.slice(14); cx.notify(); }
+        if (command.startsWith("find:")) { this.searchInput.set_value(command.slice(5)); cx.notify(); }
+        if (command.startsWith("example:")) {
+          const example = GALLERY_EXAMPLES.find(example => example.id === command.slice(8));
+          if (example) this.pickExample(example, cx);
+        }
+        if (command === "expand") this.expandGallery();
+      }
+    });
 
     // Form controllers
     this.selectCtrl = this.ui.use(
@@ -762,13 +807,13 @@ export default class HerdrUIShowcase extends View {
       new CommandPaletteController(),
       {
         id: "showcase-palette",
-        triggerLabel: "Command Palette",
+        triggerLabel: "Commands",
         placeholder: "Jump to tab or run demo action…",
         commands: [
           { id: "tab-primitives", label: "Go to Primitives", group: "Navigation", icon: "layers", shortcut: "1" },
           { id: "tab-forms", label: "Go to Forms & Overlays", group: "Navigation", icon: "edit", shortcut: "2" },
           { id: "tab-data", label: "Go to Data & Charts", group: "Navigation", icon: "activity", shortcut: "3" },
-          { id: "tab-widgets", label: "Go to P1 Widgets", group: "Navigation", icon: "inspect", shortcut: "4" },
+          { id: "tab-widgets", label: "Go to Advanced Widgets", group: "Navigation", icon: "inspect", shortcut: "4" },
           { id: "tab-flow", label: "Go to Flow & Artifacts", group: "Navigation", icon: "branch", shortcut: "5" },
           { id: "tab-quickstart", label: "Go to Quick Start", group: "Navigation", icon: "check", shortcut: "6" },
           { id: "toggle-loading", label: "Toggle Button Loading Demo", group: "Actions", icon: "clock" },
@@ -1104,9 +1149,30 @@ export default class HerdrUIShowcase extends View {
   }
 
   update(props) {
+    if (props?.compact !== undefined) this.compact = Boolean(props.compact);
     if (props?.tab && ["primitives", "forms", "data", "widgets", "flow", "quickstart"].includes(props.tab)) {
       this.tabs.setValue(props.tab);
+      this.rememberSection();
     }
+  }
+
+  rememberSection() {
+    if (!checking()) localStorage.setItem("gallery.section", this.tabs.value);
+  }
+
+  pickExample(example, cx) {
+    this.exampleId = example.id;
+    this.update({ tab: example.section });
+    this.searchInput.set_value("");
+    this.showExample = true;
+    this.pageScroll.scroll_to_item(0);
+    cx.notify();
+  }
+
+  expandGallery() {
+    openOverlay({ mod: uiConfig().modName, kind: "dialog", width: 1100, height: 800,
+      props: { tab: this.tabs.value, compact: false, expanded: true, exampleId: this.exampleId,
+        showExample: this.showExample, search: this.searchInput.value() } });
   }
 
   resetDemo(cx) {
@@ -1243,6 +1309,8 @@ export default class HerdrUIShowcase extends View {
       "showcase",
       {
         mounted: true,
+        compact: this.compact,
+        categoryOpen: this.sectionSelect.open,
         activeTab: this.tabs.value,
         clickCount: this.clickCount,
         loadingDemo: this.loadingDemo,
@@ -1271,6 +1339,16 @@ export default class HerdrUIShowcase extends View {
       },
       { expose: true, scope: "herdr_ui" }
     );
+    scopeUI("gallery", { mounted: true, layout: this.layoutName(), request: this.readyRequest ?? null,
+      activeTab: this.tabs.value, compact: this.compact, categoryOpen: this.sectionSelect.open,
+      appearance: settings().dark ? "dark" : "light",
+      search: this.searchInput.value(), example: this.exampleId ?? null },
+      { expose: true, scope: `gallery.${uiConfig().modName}` });
+  }
+
+  layoutName() {
+    // Herdr publishes the active layout through its shared state.
+    return shared("layout") ?? null;
   }
 
   renderPrimitivesTab(cx, t) {
@@ -1884,7 +1962,8 @@ export default class HerdrUIShowcase extends View {
           title: "Async DataStateView & FreshnessBadge",
           subtitle: "Live-first async state wrapper (ready · loading · warming_up · empty · error · stale)",
           extra: FreshnessBadge("showcase-freshness", {
-            source: "live",
+            source: "sample",
+            isSample: true,
             updatedAt: Date.now() - 12_000,
           }),
         })
@@ -1910,7 +1989,8 @@ export default class HerdrUIShowcase extends View {
           .child(
             DataStateView("showcase-data-state", {
               status: this.asyncDemoStatus,
-              source: "live",
+              source: "sample",
+              isSample: true,
               updatedAt: this.asyncDemoStatus === "stale" ? Date.now() - 180_000 : Date.now() - 8_000,
               staleAfterMs: 60_000,
               sampleCount: 3,
@@ -1924,8 +2004,8 @@ export default class HerdrUIShowcase extends View {
               content: () =>
                 Alert("live-payload-ok", {
                   variant: "success",
-                  title: "Live stream active",
-                  description: "Connected to real-time telemetry with 12s freshness.",
+                  title: "Sample feed ready",
+                  description: "Illustrative telemetry for exploring this component.",
                 }),
             })
           )
@@ -2132,7 +2212,7 @@ export default class HerdrUIShowcase extends View {
 
   render(cx) {
     const t = theme();
-    this.exposeShowcaseState();
+    this.sectionSelect.setValue(this.tabs.value);
 
     const activeTab = this.tabs.value;
     let body;
@@ -2143,7 +2223,14 @@ export default class HerdrUIShowcase extends View {
     else if (activeTab === "quickstart") body = this.renderQuickStartTab();
     else body = this.renderPrimitivesTab(cx, t);
 
-    return v_flex()
+    const examples = GALLERY_EXAMPLES.filter(example => example.section === activeTab);
+    const selectedExample = examples.find(example => example.id === this.exampleId) ?? examples[0];
+    this.exampleId = selectedExample.id;
+    this.exampleSelect.setOptions(examples.map(example => ({ value: example.id, label: example.label })));
+    this.exampleSelect.setValue(selectedExample.id);
+    const query = this.searchInput.value();
+    const results = searchExamples(query);
+    const root = v_flex()
       .id("herdr-ui-showcase")
       .size_full()
       .min_h(0)
@@ -2151,6 +2238,12 @@ export default class HerdrUIShowcase extends View {
       .bg(t.background)
       .text_color(t.foreground)
       .text_size(12)
+      .on_size_change(({ width }, cx) => {
+        const logical = width / (settings().zoom ?? 1);
+        const compact = logical < 780;
+        this.width = logical;
+        if (compact !== this.compact) { this.compact = compact; cx.notify(); }
+      })
       .child(
         h_flex()
           .id("showcase-header")
@@ -2160,6 +2253,7 @@ export default class HerdrUIShowcase extends View {
           .gap(10)
           .items_center()
           .justify_between()
+          .when(this.compact, el => el.flex_col().items_start())
           .border_b(1)
           .border_color(t.border)
           .bg(t.surface)
@@ -2178,9 +2272,9 @@ export default class HerdrUIShowcase extends View {
                       .items_center()
                       .gap(7)
                       .child(text("Herdr UI", t.foreground, 15).font_semibold())
-                      .child(Badge("Component Library", { variant: "info" }))
+                      .child(Badge("Sample data", { variant: "neutral" }))
                   )
-                  .child(text("DaisyUI/shadcn-style native GPUI primitives, forms & multi-instance widgets", t.muted, 11).truncate())
+                  .when(!this.compact, el => el.child(text("Explore native components. Copy an example into your own mod.", t.muted, 11).truncate()))
               )
           )
           .child(
@@ -2188,7 +2282,10 @@ export default class HerdrUIShowcase extends View {
               .flex_none()
               .items_center()
               .gap(8)
+              .flex_wrap()
               .child(this.paletteCtrl.render(cx))
+              .when(!this.expanded, el => el.child(Button("showcase-expand", { label: "Expand gallery", variant: "ghost", size: "sm", onClick: () => this.expandGallery() })))
+              .when(this.expanded, el => el.child(Button("showcase-collapse", { label: "Back to panel", variant: "secondary", size: "sm", onClick: () => closeOverlay(modProps()?.overlay) })))
               .child(
                 IconButton("showcase-reset-btn", {
                   icon: "undo",
@@ -2208,7 +2305,9 @@ export default class HerdrUIShowcase extends View {
           .py(10)
           .border_b(1)
           .border_color(t.border)
-          .child(this.tabs.render(cx))
+          .child(v_flex().gap(8)
+            .child(Input.new(this.searchInput).h(32).px(9).rounded(6).bg(t.surface).border_1().border_color(t.input).text_color(t.foreground).text_size(12))
+            .child(this.compact ? this.sectionSelect.render(cx) : this.tabs.render(cx)))
       )
       .child(
         v_flex()
@@ -2219,7 +2318,21 @@ export default class HerdrUIShowcase extends View {
           .overflow_y_scrollbar()
           .px(16)
           .py(14)
-          .child(body)
+          .when(Boolean(query.trim()), el => el
+            .child(text(`${results.length} matching components`, t.muted, 11))
+            .children(results.map(example => Button(`search-example-${example.id}`, { label: example.label, variant: "ghost", onClick: (_event, cx) => this.pickExample(example, cx) })))
+            .when(!results.length, el => el.child(text("No matches. Try table, form, chart, or flow.", t.muted, 12))))
+          .when(!query.trim(), el => el
+            .child(v_flex().gap(8).mb(14)
+              .child(h_flex().flex_wrap().gap(8).items_center()
+                .child(this.exampleSelect.render(cx))
+                .child(CopyButton("copy-gallery-example", { text: selectedExample.code, label: "Copy example" }))
+                .child(CopyButton("copy-gallery-command", { text: selectedExample.command, label: "Copy add command" }))
+                .child(Button("toggle-gallery-code", { label: this.showExample ? "Hide code" : "Show code", variant: "ghost", size: "sm", onClick: (_event, cx) => { this.showExample = !this.showExample; cx.notify(); } })))
+              .when(this.showExample, el => el
+                .child(CodeBlock("gallery-add-command", { code: selectedExample.command, language: "bash" }))
+                .child(CodeBlock("gallery-example-code", { code: selectedExample.code, language: "javascript" }))))
+            .child(body))
       )
       .child(
         h_flex()
@@ -2235,12 +2348,15 @@ export default class HerdrUIShowcase extends View {
           .border_color(t.border)
           .bg(t.surface)
           .child(text(this.lastEvent, t.muted, 11).truncate())
-          .child(text("workbench.ui.herdr_ui", t.dim, 10.5).font_family("Menlo").flex_none())
+          .when(!this.compact, el => el.child(text("workbench.ui.herdr_ui", t.dim, 10.5).font_family("Menlo").flex_none()))
       );
+    this.exposeShowcaseState();
+    return root;
   }
 
   close() {
     scopeUI("showcase", { mounted: false }, { expose: true, scope: "herdr_ui" });
+    scopeUI("gallery", { mounted: false }, { expose: true, scope: `gallery.${uiConfig().modName}` });
     if (!checking()) {
       try {
         this.toasts?.clear();

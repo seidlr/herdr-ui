@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "description": "Standalone native GPUI component library and shadcn-style registry CLI for Herdr mods",
   "type": "module",
+  "engines": { "node": ">=22" },
   "license": "MIT",
   "bin": {
     "herdr-ui": "./bin/herdr-ui.mjs"

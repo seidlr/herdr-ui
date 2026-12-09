@@ -19,6 +19,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { installGallery, openGallery, removeGallery } from "./gallery.mjs";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 export const DEFAULT_REGISTRY_ROOT = path.resolve(SCRIPT_DIR, "..", "mods", "herdr-ui", "ui");
@@ -874,12 +875,19 @@ function parseArgs(argv) {
     dryRun: false,
     json: false,
     help: false,
+    app: null,
+    noOpen: false,
   };
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--force" || arg === "-f") {
       flags.force = true;
+    } else if (arg === "--no-open") {
+      flags.noOpen = true;
+    } else if (arg === "--app") {
+      flags.app = argv[++i];
+      if (!flags.app) throw new Error("--app requires an executable path");
     } else if (arg === "--dry-run") {
       flags.dryRun = true;
     } else if (arg === "--json") {
@@ -923,6 +931,10 @@ function parseArgs(argv) {
 
 function printUsage() {
   console.log(`Usage:
+  herdr-ui install [--home <dir>] [--app <path>] [--no-open] [--dry-run]
+  herdr-ui open [--home <dir>]
+  herdr-ui update                     update the installed gallery
+  herdr-ui remove [--home <dir>] [--dry-run]
   herdr-ui list
   herdr-ui init <mod-name> [--home <dir>] [--force]
   herdr-ui add <mod-name> <component...> [--home <dir>] [--force]
@@ -933,12 +945,14 @@ function printUsage() {
   herdr-ui skill path
 
 Options:
+  --app <path>       Herdr desktop executable (otherwise detected automatically)
+  --no-open          Install and validate the gallery without changing the layout
   --home <dir>       Target Herdr app home (default: $HERDR_APP_HOME or ~/.config/herdr-app)
   --registry <dir>   Override registry ui/ directory
   --agent <name>     Skill target agent: agents (default), claude, codex, cursor, gemini, all
   --scope <scope>    Skill install scope: global (default) or project
   --dir <path>       Custom skills directory (installs to <path>/herdr-ui)
-  --dry-run          Preview skill install destinations without writing files
+  --dry-run          Preview installation/removal without writing files
   --force, -f        Overwrite locally modified files or existing skill directories
   --json             Print machine-readable JSON output
   --help, -h         Show this help message`);
@@ -953,6 +967,20 @@ export function runCli(argv = process.argv.slice(2)) {
 
   const homeDir = resolveHerdrHome(flags.home);
   const registryRoot = flags.registry ? path.resolve(flags.registry) : DEFAULT_REGISTRY_ROOT;
+
+  if (["install", "open", "remove"].includes(command) || (command === "update" && !args.length)) {
+    const operation = command === "open" ? openGallery : command === "remove" ? removeGallery : installGallery;
+    const result = operation({ homeDir, app: flags.app, force: flags.force, noOpen: flags.noOpen, dryRun: flags.dryRun });
+    if (flags.json) console.log(JSON.stringify(result, null, 2));
+    else {
+      console.log(result.message ?? `Gallery installation planned: ${result.fileCount} files in ${homeDir}`);
+      if (result.checks) console.log(`Validated ${result.checks.length} native views, including all six gallery sections.`);
+      if (result.layout) console.log(`Layout: ${result.layout}`);
+      if (result.backup) console.log(`Backup: ${result.backup}`);
+      for (const example of result.commands ?? []) console.log(`  npx herdr-ui ${example.replace(/^herdr-ui /, "")}`);
+    }
+    return 0;
+  }
 
   if (command === "list") {
     if (flags.json) {

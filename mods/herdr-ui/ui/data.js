@@ -140,6 +140,7 @@ export function FreshnessBadge(id = "freshness", options = {}) {
  * Async state container rendering `loading`, `warming-up`, `empty`, `error`, `stale`, and `ready`
  * states with honest live-first defaults, freshness/source badge, and retry/refresh actions.
  * Preserves rendered content in `stale` state instead of blanking the panel.
+ * Content may be a native element or a factory, evaluated only when displayed.
  */
 export function DataStateView(id = "data-state", options = {}) {
   const t = theme();
@@ -402,7 +403,7 @@ export function DataStateView(id = "data-state", options = {}) {
             ),
         }),
       )
-      .when(Boolean(content), el => el.child(content));
+      .when(Boolean(content), el => el.child(typeof content === "function" ? content() : content));
   }
 
   // "ready" state
@@ -441,7 +442,7 @@ export function DataStateView(id = "data-state", options = {}) {
             ),
         ),
     )
-    .when(Boolean(content), el => el.child(content));
+    .when(Boolean(content), el => el.child(typeof content === "function" ? content() : content));
 }
 
 /** Alias matching architecture & roadmap naming (`AsyncStateContainer`). */

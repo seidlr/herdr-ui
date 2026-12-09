@@ -1,0 +1,5 @@
+{
+  "place": "none",
+  "overlay": { "width": 360, "height": 90 },
+  "palette": [{ "title": "Herdr UI: Open Gallery", "command": "mod.open", "args": { "name": "herdr-ui-launcher" }, "words": "components library forms tables charts examples" }]
+}

@@ -792,6 +792,27 @@ test("data.js: FreshnessBadge, DataStateView/AsyncStateContainer, and Notificati
   findNodeById(staleTree, "ds-stale-refresh").__handlers.on_click({}, cx);
   assert.equal(refreshed, 1);
 
+  // Deferred content must become native elements before reaching child().
+  let contentCalls = 0;
+  const deferredContent = () => {
+    contentCalls += 1;
+    return makeNode("div", "deferred-content").child("Deferred rows rendered");
+  };
+  for (const status of ["ready", "stale"]) {
+    const before = contentCalls;
+    const tree = DataStateView(`ds-deferred-${status}`, {
+      status, updatedAt: base, now: base, content: deferredContent,
+    });
+    assert.equal(contentCalls, before + 1, `${status} should evaluate its content factory once`);
+    assert.ok(findNodeById(tree, "deferred-content"));
+    assert.ok(collectTexts(tree).includes("Deferred rows rendered"));
+  }
+  for (const status of ["loading", "warming-up", "empty", "error"]) {
+    const before = contentCalls;
+    DataStateView(`ds-deferred-${status}`, { status, content: deferredContent });
+    assert.equal(contentCalls, before, `${status} should keep its content factory lazy`);
+  }
+
   // NotificationInbox multi-instance separation & actions
   const inboxCtrl = createNotificationInbox({ id: "alerts-a", now: () => base });
   const item = inboxCtrl.push({ title: "Disk 90%", description: "Volume /data", level: "warning", source: "host" });

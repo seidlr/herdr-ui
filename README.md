@@ -7,58 +7,82 @@ A standalone, shadcn-style **native GPUI component library** and zero-dependency
 - **Light & dark `theme()` native** — every surface, border, text tone, chart series, and status pill resolves through `theme()` tokens automatically across 340–900+ logical px panels.
 - **Multi-instance & agent ready** — every stateful controller accepts an explicit `id`, supports multiple instances per mod, cleans up in one line via `UIHost`, offers opt-in `scopeUI` snapshots under `workbench.ui.<scope>`, and supports `WidgetApiController` optimistic concurrency (`if_revision`, receipts) and `LinkBus` cross-widget selection.
 
-> **[Screenshot / Demo Video Placeholder]**
-> _Live Herdr Desktop capture of `mods/herdr-ui` coming next across all 6 interactive showcase tabs (**Primitives**, **Forms & Overlays**, **Data & Charts**, **P1 Widgets**, **Flow & Artifacts**, **Quick Start**) in both light and dark themes._
-> _Open locally in Herdr via Command Palette → **Herdr UI: Component Library** (`mod.open {"name":"herdr-ui"}`)._
+## Try it in Herdr
 
----
+Installing should leave you with a working native component gallery on the right
+of Herdr. **Herdr Workbench is not required.** Existing terminals and sidebars
+stay in place.
 
-## Quickstart
-
-### Option 1: Install Components into Your Mod via CLI (Recommended)
-
-Run via `npx` or directly from a cloned checkout of this repository:
+From a repository checkout:
 
 ```bash
-# List available registry components and presets
-npx herdr-ui list
-# (or from a local clone)
-node bin/herdr-ui.mjs list
+gh repo clone seidlr/herdr-ui
+cd herdr-ui
+node bin/herdr-ui.mjs install
+```
 
-# 1. Initialize foundation (config.js, lifecycle.js, ui-state-model.js, core.js, base icons, index.js)
+The npm release entry point is:
+
+```bash
+npx herdr-ui@latest install
+```
+
+The npm package has not been published yet; use the checkout command until the
+first release. Node 22+ and Herdr 0.1.20+ are required. The installer detects
+`herdr-app`, including a standard macOS app installation. Use `--app <path>` for
+a custom executable and `--home <dir>` or `$HERDR_APP_HOME` for another window.
+
+The installer copies the gallery, its toast renderer, and a small native launcher.
+It checks **all six gallery sections** before changing your layout. A compatible
+personal right panel is reused. Shipped layouts get a personal clone; unfamiliar
+layouts keep their existing tree beside a new right panel. No Spaces, Operators,
+Council, provider accounts, or other Workbench components are installed.
+
+**Ready to explore** is printed only after the running gallery acknowledges a
+fresh request after rendering. If Herdr is closed, the files are installed and
+validated, and the output explains how to finish opening it. `--no-open` installs
+without changing the current layout; `--dry-run` previews without writing files.
+
+### Explore, reopen, update, remove
+
+Search by component name or intent, choose an example, and use **Copy example**
+or **Copy add command**. **Show code** displays the snippet in place. **Expand
+gallery** gives complex charts and canvases more room. All examples use sample
+data; the category is remembered between visits. Narrow panels use a category
+picker; wider views use tabs.
+
+Reopen through **Herdr UI: Open Gallery** in Herdr's command palette, or run:
+
+```bash
+node bin/herdr-ui.mjs open
+node bin/herdr-ui.mjs update          # update the installed gallery
+node bin/herdr-ui.mjs remove          # restore the original files/layout
+```
+
+These commands are also available through `npx herdr-ui` once published.
+Reopening reveals the existing gallery rather than creating another copy.
+Installation is repeatable. Unmanaged name collisions get new names, and local
+edits are preserved by refusing conflicting updates/removal. `install --force`
+backs up and replaces edited managed source files. Receipts and backups live in
+`<Herdr home>/.herdr-ui/`. Consumer mods and installed agent skills are retained
+when the gallery is removed. If a managed layout was edited later, review those
+changes before removal; the installer will not overwrite them.
+
+The six sections are **Buttons & Layout**, **Forms & Overlays**, **Tables &
+Charts**, **Advanced Widgets**, **Flows & Artifacts**, and **Quick Start**.
+
+## Build with a component
+
+Once you find a component you want to use:
+
+```bash
 node bin/herdr-ui.mjs init my-mod
-
-# 2. Add only the component tiers your mod needs (transitive dependencies resolved automatically)
-node bin/herdr-ui.mjs add my-mod data forms table charts tree-grid gantt artifact toasts
-
-# 3. Validate the consumer mod with Herdr
+node bin/herdr-ui.mjs add my-mod forms table charts
 herdr-app check ~/.config/herdr-app/mods/my-mod
 ```
 
-> Use `--home <dir>` or set `$HERDR_APP_HOME` to target a non-default Herdr configuration directory (defaults to `~/.config/herdr-app`).
-
-### Option 2: Install the Interactive Showcase & Companion Toast Mods
-
-Clone this repository and copy (or symlink) the installable mods into `~/.config/herdr-app/mods/`:
-
-```bash
-git clone <repo-url> herdr-ui
-cp -R herdr-ui/mods/herdr-ui ~/.config/herdr-app/mods/herdr-ui
-cp -R herdr-ui/mods/herdr-ui-toast ~/.config/herdr-app/mods/herdr-ui-toast
-
-# Verify both mods load cleanly under Herdr
-herdr-app check ~/.config/herdr-app/mods/herdr-ui
-herdr-app check ~/.config/herdr-app/mods/herdr-ui-toast
-```
-
-Then open **Herdr UI: Component Library** from Herdr's Command Palette to explore all 6 showcase tabs:
-
-1. **Primitives** — Buttons, badges/tags, cards, alerts, progress, steps, stat cards, key/value lists, code blocks, spinners, skeletons
-2. **Forms & Overlays** — Inputs, textareas, checkboxes, switches, radios, segmented controls, `Select`, `Combobox`, `DropdownMenu`, `FilterBar`, confirm dialogs, drawers, toasts
-3. **Data & Charts** — `DataStateView` + `FreshnessBadge`, `NotificationInbox`, upgraded `DataTable` (column filters, grouping, aggregates, CSV/JSON export), `TimeSeriesChart`, unified `AnalyticalChart` switcher (`bar`, `heatmap`, `scatter`, `waterfall`, `treemap`, `boxplot`), and 10 `Sparkline` types
-4. **P1 Widgets** — `TreeGrid`, `TimelineGantt`, `StructuredForm`, `MasterDetail`, and `ComparisonMatrix`
-5. **Flow & Artifacts** — `FlowGraph` (auto-layout, collapsible groups, read-only toggle, critical-path highlight) and `ArtifactHost` declarative dashboard (with cross-block linking and safe unknown-block fallback)
-6. **Quick Start** — Copyable CLI snippets, `UIHost` usage, and Command Palette integration
+The existing component CLI remains independent of the gallery. `update my-mod`
+updates copied components while `update` with no mod name updates the gallery.
 
 ### Minimal Consumer Mod Example
 
@@ -131,6 +155,10 @@ Supported `--agent` targets: `agents` (default, `~/.agents/skills/herdr-ui`), `c
 
 | Command | Description |
 | --- | --- |
+| `herdr-ui install [--app <path>] [--home <dir>] [--no-open] [--dry-run]` | Install and validate the gallery, then open it on the right. |
+| `herdr-ui open` | Reveal the installed gallery and wait for a live render acknowledgement. |
+| `herdr-ui update` | Update the managed gallery while preserving local edits. |
+| `herdr-ui remove [--dry-run]` | Restore original files/layout and remove the managed gallery. |
 | `herdr-ui list` | List all registry tiers, aliases, and the `all` preset. |
 | `herdr-ui init <mod-name> [--home <dir>] [--force]` | Scaffold `mods/<mod-name>/ui/` with stamped `config.js` (`iconPrefix: "mods/<mod-name>/ui/icons"`), `lifecycle.js`, `ui-state-model.js`, `core.js`, base SVG icons, `manifest.json`, and `index.js`. |
 | `herdr-ui add <mod-name> <component...> [--home <dir>] [--force]` | Resolve transitive dependencies, copy files + icons (preserving locally modified files unless `--force`), update `manifest.json`, and regenerate a collision-free `ui/index.js`. |
@@ -244,7 +272,7 @@ Install by copying `mods/herdr-ui-toast/` to `~/.config/herdr-app/mods/herdr-ui-
 ## Development & Verification
 
 ```bash
-# Run all pure-JS unit and CLI tests (123 tests via Node built-in test runner, zero deps)
+# Run all pure-JS unit and CLI tests (Node built-in test runner, zero deps)
 npm test
 
 # Build the agent-first static docs bundle into _site/
