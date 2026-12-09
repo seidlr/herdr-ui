@@ -1,0 +1,30 @@
+{
+  "name": "herdr-ui",
+  "version": "0.1.0",
+  "description": "Standalone native GPUI component library and shadcn-style registry CLI for Herdr mods",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "herdr-ui": "./bin/herdr-ui.mjs"
+  },
+  "files": [
+    "bin/",
+    "mods/",
+    "skills/",
+    "LICENSE",
+    "README.md",
+    "RECIPE.md"
+  ],
+  "scripts": {
+    "test": "node --test mods/herdr-ui/tests/*.test.mjs",
+    "docs:build": "node scripts/build-docs.mjs"
+  },
+  "keywords": [
+    "herdr",
+    "gpui",
+    "gpui-kit",
+    "ui",
+    "components",
+    "cli"
+  ]
+}

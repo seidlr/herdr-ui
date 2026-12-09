@@ -1,0 +1,9 @@
+gpui-kit.d.ts
+herdr.d.ts
+jsconfig.json
+*.error
+*.reset-*
+*.old-*
+.DS_Store
+node_modules/
+_site/

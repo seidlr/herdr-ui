@@ -1,0 +1,563 @@
+# Herdr UI Copy-Paste Recipes
+
+Drop native GPUI components into any [Herdr](https://herdr.dev) mod using the `herdr-ui` registry CLI — pure `gpui-kit` + `gpui-base` + `herdr`, zero HTML/CSS/webviews, zero runtime npm dependencies, zero cross-mod `../` imports, and `theme()` semantic tokens throughout.
+
+---
+
+## Quick Setup (Any Mod)
+
+Run the CLI via `npx herdr-ui` or directly from a clone via `node bin/herdr-ui.mjs`. By default it targets `$HERDR_APP_HOME` or `~/.config/herdr-app` (override with `--home <dir>`).
+
+```bash
+# 1. Inspect available registry tiers
+node bin/herdr-ui.mjs list
+
+# 2. Initialize ui/ inside your mod (stamps iconPrefix: "mods/<mod>/ui/icons")
+node bin/herdr-ui.mjs init my-mod
+
+# 3. Add only the component tiers your mod uses (or `all`)
+node bin/herdr-ui.mjs add my-mod forms sparkline table chart tabs command-palette toasts
+
+# 4. Validate your mod with Herdr
+herdr-app check ~/.config/herdr-app/mods/my-mod
+```
+
+Every command writes self-contained files into `~/.config/herdr-app/mods/<mod-name>/ui/` and regenerates `ui/index.js` so your mod imports exclusively from `"./ui/index.js"`.
+
+---
+
+## Tier 1: Core Primitives & Lifecycle (`core`)
+
+Installed automatically by `init`. Covers `UIHost`, `scopeUI`, `configureUI`, `Button`, `IconButton`, `Badge` / `Tag` / `StatusPill`, `Card`, `Section`, `Divider`, `Alert`, `EmptyState`, `Spinner`, `Skeleton`, `ProgressBar`, `StatCard`, `KeyValue`, `CodeBlock`, `CopyButton`, `Kbd`, `Breadcrumb`, and `Steps`.
+
+```bash
+node bin/herdr-ui.mjs init my-mod
+```
+
+```js
+import { View } from "gpui-kit";
+import { h_flex, v_flex } from "gpui-base";
+import {
+  UIHost,
+  scopeUI,
+  Card,
+  Button,
+  Badge,
+  Alert,
+  StatCard,
+  ProgressBar,
+  KeyValue,
+  CodeBlock,
+  Steps,
+} from "./ui/index.js";
+
+export default class StatusMod extends View {
+  init(_props, cx) {
+    this.ui = new UIHost();
+    this.progress = 72;
+    this.step = 1;
+    // Opt-in state inspection under workbench.ui.<modName>.status (safe no-op during herdr-app check)
+    scopeUI("status", { progress: this.progress, step: this.step }, { expose: true });
+  }
+
+  render(_cx) {
+    return v_flex()
+      .size_full()
+      .p(16)
+      .gap(12)
+      .child(
+        Card("overview", {
+          title: "Service Health",
+          subtitle: "Semantic GPUI theme() tokens across light and dark modes",
+          extra: Badge("Healthy", { variant: "success", dot: true }),
+        })
+          .child(
+            h_flex()
+              .gap(10)
+              .child(StatCard("p95", { title: "p95 Latency", value: "38ms", comparison: "-11%", tone: "success" }))
+              .child(StatCard("err", { title: "Error Rate", value: "0.02%", tone: "neutral" }))
+          )
+          .child(ProgressBar("rollout", { value: this.progress, max: 100, label: "Canary rollout", showPercent: true }))
+          .child(
+            KeyValue([
+              { label: "Region", value: "eu-central-1", mono: true },
+              { label: "Status", value: Badge("Active", { variant: "info" }) },
+            ])
+          )
+          .child(
+            Steps(
+              "deploy-steps",
+              [{ title: "Build" }, { title: "Canary" }, { title: "Promote" }],
+              { current: this.step }
+            )
+          )
+          .child(
+            Alert("canary-note", {
+              variant: "info",
+              title: "Canary observing traffic",
+              description: "Promote once p95 stays under 50ms for 10 minutes.",
+              action: Button("promote-btn", {
+                label: "Promote",
+                variant: "primary",
+                size: "sm",
+                onClick: (_e, cx) => {
+                  this.step = 2;
+                  this.progress = 100;
+                  cx.notify();
+                },
+              }),
+            })
+          )
+          .child(CodeBlock("cli-snippet", { language: "bash", code: "herdr-app check ~/.config/herdr-app/mods/my-mod" }))
+      );
+  }
+
+  close() {
+    this.ui.dispose();
+  }
+}
+```
+
+---
+
+## Tier 2: Forms, Menus & Overlays (`forms`)
+
+Includes `FormField`, `StyledInput`, `StyledTextarea`, `StyledCheckbox`, `StyledSwitch`, `StyledRadioGroup`, `SegmentedControl`, `SelectController`, `ComboboxController`, `DropdownMenuController`, `FilterBarController`, `openConfirmDialog`, and `openDrawer`.
+
+```bash
+node bin/herdr-ui.mjs add my-mod forms
+```
+
+```js
+import { View } from "gpui-kit";
+import { InputState, h_flex, v_flex } from "gpui-base";
+import {
+  UIHost,
+  Card,
+  Button,
+  FormField,
+  StyledInput,
+  StyledSwitch,
+  SegmentedControl,
+  SelectController,
+  FilterBarController,
+  openConfirmDialog,
+  openDrawer,
+  text,
+} from "./ui/index.js";
+
+export default class SettingsMod extends View {
+  init(_props, cx) {
+    this.ui = new UIHost();
+    this.autoDeploy = true;
+    this.density = "comfortable";
+    this.nameInput = this.ui.track(InputState.new({ placeholder: "service-name", value: "api-gateway" }));
+
+    this.env = this.ui.use(
+      new SelectController(),
+      {
+        id: "deploy-env",
+        value: "staging",
+        options: [
+          { value: "dev", label: "Development" },
+          { value: "staging", label: "Staging" },
+          { value: "prod", label: "Production" },
+        ],
+        onChange: () => cx.notify(),
+      },
+      cx
+    );
+
+    this.filterBar = this.ui.use(
+      new FilterBarController(),
+      {
+        id: "rules-filter",
+        placeholder: "Search rules…",
+        filters: [
+          { value: "all", label: "All" },
+          { value: "enabled", label: "Enabled" },
+          { value: "draft", label: "Draft" },
+        ],
+        onChange: () => cx.notify(),
+      },
+      cx
+    );
+  }
+
+  render(cx) {
+    return v_flex()
+      .size_full()
+      .p(16)
+      .gap(12)
+      .child(this.filterBar.render(cx))
+      .child(
+        Card("form-card", { title: "Deployment Settings" })
+          .child(
+            FormField({
+              label: "Service Name",
+              required: true,
+              helper: "Lowercase letters, numbers, and hyphens.",
+              child: StyledInput(this.nameInput),
+            })
+          )
+          .child(FormField({ label: "Target Environment", child: this.env.render(cx) }))
+          .child(
+            SegmentedControl("density-seg", {
+              value: this.density,
+              options: [
+                { value: "compact", label: "Compact" },
+                { value: "comfortable", label: "Comfortable" },
+              ],
+              onChange: (val, nextCx) => {
+                this.density = val;
+                nextCx.notify();
+              },
+            })
+          )
+          .child(
+            StyledSwitch("auto-deploy", {
+              checked: this.autoDeploy,
+              label: "Auto-deploy on green checks",
+              onChange: (checked, nextCx) => {
+                this.autoDeploy = checked;
+                nextCx.notify();
+              },
+            })
+          )
+          .child(
+            h_flex()
+              .gap(8)
+              .child(
+                Button("open-drawer", {
+                  label: "Inspect",
+                  variant: "outline",
+                  onClick: () =>
+                    openDrawer({
+                      title: "Service Summary",
+                      side: "right",
+                      width: 360,
+                      renderContent: () => text(`Target: ${this.env.value}`),
+                    }),
+                })
+              )
+              .child(
+                Button("confirm-deploy", {
+                  label: "Deploy",
+                  variant: "primary",
+                  onClick: () =>
+                    openConfirmDialog({
+                      title: "Confirm deployment",
+                      description: `Deploy ${this.nameInput.value()} to ${this.env.value}?`,
+                      confirmLabel: "Deploy now",
+                      variant: "primary",
+                      onConfirm: () => {},
+                    }),
+                })
+              )
+          )
+      );
+  }
+
+  close() {
+    this.ui.dispose();
+  }
+}
+```
+
+---
+
+## Tier 3: Sparklines & Micro-Charts (`sparkline`)
+
+Supports 10 native GPUI chart types: `line`, `area`, `column`, `bar`, `winLoss`, `stackedColumn`, `bullet`, `pie`, `donut`, and `boxPlot`.
+
+```bash
+node bin/herdr-ui.mjs add my-mod sparkline
+```
+
+```js
+import { View } from "gpui-kit";
+import { h_flex } from "gpui-base";
+import { UIHost, StatCard, SparklineController } from "./ui/index.js";
+
+export default class MetricsMod extends View {
+  init(_props, cx) {
+    this.ui = new UIHost();
+    this.latencySpark = this.ui.use(
+      new SparklineController(),
+      {
+        id: "latency-spark",
+        type: "area",
+        values: [42, 39, 44, 51, 47, 38, 35, 36],
+        width: 120,
+        height: 32,
+        color: "ansi4",
+      },
+      cx
+    );
+  }
+
+  render(cx) {
+    return h_flex().p(16).child(
+      StatCard("latency-card", {
+        title: "API Latency",
+        value: "36ms",
+        tone: "success",
+        chart: this.latencySpark.render(cx),
+      })
+    );
+  }
+
+  close() {
+    this.ui.dispose();
+  }
+}
+```
+
+---
+
+## Tier 4: Multi-Instance Data Table (`table`)
+
+Every `DataTableController` prefixes all GPUI element IDs with its unique `id`, so multiple tables coexist safely in one view with independent search, status filters, sorting, pagination, expandable rows, and inline sparklines.
+
+```bash
+node bin/herdr-ui.mjs add my-mod table
+```
+
+```js
+import { View } from "gpui-kit";
+import { v_flex } from "gpui-base";
+import { UIHost, DataTableController } from "./ui/index.js";
+
+export default class JobsMod extends View {
+  init(_props, cx) {
+    this.ui = new UIHost();
+    this.jobs = this.ui.use(
+      new DataTableController(),
+      {
+        id: "jobs-table",
+        title: "Recent Jobs",
+        rows: [
+          { id: "j1", name: "Build", status: "success", duration: 42, trend: [35, 40, 42] },
+          { id: "j2", name: "Tests", status: "working", duration: 18, trend: [22, 19, 18] },
+          { id: "j3", name: "Lint", status: "failed", duration: 9, trend: [8, 9, 9] },
+        ],
+        columns: [
+          { key: "name", label: "Job", width: 160 },
+          { key: "trend", label: "Trend", type: "sparkline", width: 96, sparkline: { type: "line", sortBy: "last" } },
+          { key: "status", label: "Status", type: "status", width: 100 },
+          { key: "duration", label: "Duration", type: "duration", width: 90 },
+        ],
+        statusFilters: [
+          { value: "all", label: "All" },
+          { value: "success", label: "Success" },
+          { value: "working", label: "Working" },
+          { value: "failed", label: "Failed" },
+        ],
+      },
+      cx
+    );
+  }
+
+  render(cx) {
+    return v_flex().size_full().p(16).child(this.jobs.render(cx));
+  }
+
+  close() {
+    this.ui.dispose();
+  }
+}
+```
+
+---
+
+## Tier 5: Multi-Instance Time-Series Chart (`chart`)
+
+Supports auto-computed Y domains (`domain: null`), range presets, hover/keyboard inspection, and drag-to-zoom.
+
+```bash
+node bin/herdr-ui.mjs add my-mod chart
+```
+
+```js
+import { View } from "gpui-kit";
+import { v_flex } from "gpui-base";
+import { UIHost, TimeSeriesController } from "./ui/index.js";
+
+export default class TelemetryMod extends View {
+  init(_props, cx) {
+    this.ui = new UIHost();
+    const now = Date.now();
+    const data = Array.from({ length: 24 }, (_, i) => ({
+      time: now - (23 - i) * 60_000,
+      p95: 80 + Math.round(Math.sin(i / 3) * 20),
+    }));
+
+    this.chart = this.ui.use(
+      new TimeSeriesController(),
+      {
+        id: "p95-chart",
+        title: "API Latency (p95)",
+        data,
+        series: [{ id: "p95", name: "p95", color: "ansi4" }],
+        domain: null,
+        unit: "ms",
+        ranges: [5, 15, 30],
+        defaultRange: 15,
+      },
+      cx
+    );
+  }
+
+  render(cx) {
+    return v_flex().size_full().p(16).child(this.chart.render(cx));
+  }
+
+  close() {
+    this.ui.dispose();
+  }
+}
+```
+
+---
+
+## Tier 6: Tabs & Command Palette (`tabs`, `command-palette`)
+
+```bash
+node bin/herdr-ui.mjs add my-mod tabs command-palette
+```
+
+```js
+import { View } from "gpui-kit";
+import { h_flex, v_flex } from "gpui-base";
+import { UIHost, TabStripController, CommandPaletteController, Button, text } from "./ui/index.js";
+
+export default class WorkspaceMod extends View {
+  init(_props, cx) {
+    this.ui = new UIHost();
+    this.tabs = this.ui.use(
+      new TabStripController(),
+      {
+        id: "main-tabs",
+        value: "overview",
+        items: [
+          { id: "overview", label: "Overview", icon: "layers" },
+          { id: "activity", label: "Activity", icon: "activity" },
+        ],
+        onChange: () => cx.notify(),
+      },
+      cx
+    );
+
+    this.palette = this.ui.use(
+      new CommandPaletteController(),
+      {
+        id: "quick-actions",
+        commands: [
+          { id: "go-overview", label: "Go to Overview", group: "Navigate", icon: "layers" },
+          { id: "go-activity", label: "Go to Activity", group: "Navigate", icon: "activity" },
+        ],
+        onRun: (cmd, nextCx) => {
+          this.tabs.setValue(cmd.id === "go-activity" ? "activity" : "overview");
+          nextCx.notify();
+        },
+      },
+      cx
+    );
+  }
+
+  render(cx) {
+    return v_flex()
+      .size_full()
+      .p(16)
+      .gap(12)
+      .child(
+        h_flex()
+          .justify_between()
+          .items_center()
+          .child(this.tabs.render(cx))
+          .child(Button("open-cmd", { label: "Commands", variant: "outline", size: "sm", onClick: (_e, nextCx) => this.palette.open(nextCx) }))
+      )
+      .child(text(`Active tab: ${this.tabs.value}`))
+      .child(this.palette.render(cx));
+  }
+
+  close() {
+    this.ui.dispose();
+  }
+}
+```
+
+---
+
+## Tier 7: Scoped Toasts & `herdr-ui-toast` (`toasts`)
+
+Timed toasts route through Herdr's native `notify()`. Persistent toasts (`timeout: null`) open the companion `herdr-ui-toast` overlay mod (`mods/herdr-ui-toast/`). Both guard `checking()` so `herdr-app check` never spawns notifications or overlays.
+
+Install the companion toast renderer into your Herdr mods directory:
+
+```bash
+cp -R mods/herdr-ui-toast ~/.config/herdr-app/mods/herdr-ui-toast
+node bin/herdr-ui.mjs add my-mod toasts
+```
+
+```js
+import { View } from "gpui-kit";
+import { h_flex } from "gpui-base";
+import { UIHost, Button, ToastCenter, createToastTransport } from "./ui/index.js";
+
+export default class NotifyMod extends View {
+  init(_props, _cx) {
+    this.ui = new UIHost();
+    // Defaults to mod: "herdr-ui-toast" for persistent toasts (override via { mod: "..." })
+    this.toasts = this.ui.track(new ToastCenter("my-mod", createToastTransport()));
+  }
+
+  render(_cx) {
+    return h_flex()
+      .p(16)
+      .gap(8)
+      .child(
+        Button("toast-ok", {
+          label: "Timed Success",
+          variant: "primary",
+          onClick: () => this.toasts.show({ title: "Saved", description: "Config written.", level: "success" }),
+        })
+      )
+      .child(
+        Button("toast-persist", {
+          label: "Persistent Progress",
+          variant: "outline",
+          onClick: () =>
+            this.toasts.show({
+              key: "sync",
+              title: "Syncing workspace…",
+              description: "Click dismiss or replace when complete.",
+              level: "info",
+              timeout: null,
+            }),
+        })
+      );
+  }
+
+  close() {
+    this.ui.dispose();
+  }
+}
+```
+
+---
+
+## Maintaining & Syncing Upstream Updates
+
+You own every file copied into `~/.config/herdr-app/mods/<your-mod>/ui/` and can customize them freely.
+
+```bash
+# Inspect clean / modified / outdated / missing files against the registry
+node bin/herdr-ui.mjs diff my-mod
+
+# Pull upstream updates for clean files while preserving your local edits
+node bin/herdr-ui.mjs update my-mod
+
+# Overwrite local edits too
+node bin/herdr-ui.mjs update my-mod --force
+```

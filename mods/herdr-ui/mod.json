@@ -1,0 +1,17 @@
+{
+  "place": "none",
+  "overlay": {
+    "width": 760,
+    "height": 640
+  },
+  "palette": [
+    {
+      "title": "Herdr UI: Component Library",
+      "command": "mod.open",
+      "args": {
+        "name": "herdr-ui"
+      },
+      "words": "ui components library daisy shadcn buttons forms cards table chart"
+    }
+  ]
+}
