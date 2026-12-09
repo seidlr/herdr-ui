@@ -24,10 +24,16 @@ Pick only what your mod uses (or pass `all`):
 
 ```bash
 npx herdr-ui list
-npx herdr-ui add my-mod forms table chart tabs toasts
+npx herdr-ui add my-mod data forms table chart charts tree-grid gantt structured-form master-detail comparison flow artifact tabs toasts
 ```
 
-Dependencies (e.g., `table` -> `core` + `sparkline`) are resolved automatically, icons are copied into `mods/my-mod/ui/icons/`, and `mods/my-mod/ui/index.js` is regenerated.
+Dependencies (e.g., `table` -> `core` + `sparkline`, `artifact` -> all interactive block renderers) are resolved automatically, icons are copied into `mods/my-mod/ui/icons/`, and `mods/my-mod/ui/index.js` is regenerated with collision-free named exports.
+
+To also install the standalone Agent Skill for coding agents:
+
+```bash
+npx herdr-ui skill install
+```
 
 ---
 

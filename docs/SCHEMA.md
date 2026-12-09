@@ -1,6 +1,6 @@
 # Interactive Artifact & Dashboard JSON Schema (`schema_version: 1`)
 
-This specification defines the **Phase 2 P0 allowlisted declarative document schema** for `herdr-ui` Interactive Artifacts (`ui/artifact-model.js` and `ui/artifact.js`).
+This specification defines the **allowlisted declarative document schema** implemented in `mods/herdr-ui/ui/artifact-model.js` (`ARTIFACT_SCHEMA_VERSION = 1`, `ALLOWLISTED_BLOCK_TYPES`, `validateArtifact` / `validateArtifactDocument` / `parseArtifact`, `ArtifactController`) and rendered natively in `mods/herdr-ui/ui/artifact.js` (`ArtifactHost`, `ArtifactView`, `DEFAULT_BLOCK_RENDERERS`, `renderUnknownBlockFallback`).
 
 An Interactive Artifact is a portable, reopenable JSON document that an agent or mod writes to disk (or passes via the Native Widget API) and renders natively in Herdr Desktop using `herdr-ui` GPUI components.
 
@@ -148,7 +148,7 @@ Backed by `DataTableController` (`ui/composites.js`).
 ---
 
 ### 3.5 `tree_grid`
-Backed by `TreeGrid` (`ui/tree-grid.js`) for hierarchical multi-column inspection (agent/sub-agent trees, test suites, file trees, task hierarchies).
+Backed by `TreeGridController` / `TreeGrid` (`ui/tree-grid.js`, `ui/tree-grid-model.js`) for hierarchical multi-column inspection (agent/sub-agent trees, test suites, file trees, task hierarchies).
 
 ```json
 {
@@ -180,7 +180,7 @@ Backed by `TreeGrid` (`ui/tree-grid.js`) for hierarchical multi-column inspectio
 ---
 
 ### 3.6 `chart`
-Unified analytical visualization block backed by `TimeSeriesController`, `SparklineController`, or the shared `PlotController` engine (`plot-model.js` + Phase 2 extensions).
+Unified analytical visualization block backed by `TimeSeriesController` (`ui/composites.js`), `SparklineController` (`ui/sparkline.js`), or the unified `ChartController` / `AnalyticalChart` engine (`ui/charts.js`, `ui/charts-model.js`).
 
 ```json
 {
@@ -211,7 +211,7 @@ Unified analytical visualization block backed by `TimeSeriesController`, `Sparkl
 ---
 
 ### 3.7 `comparison`
-Backed by `ComparisonMatrix` (`ui/comparison-matrix.js`) for council findings, model benchmarks, and architecture trade-offs.
+Backed by `ComparisonMatrixController` / `ComparisonMatrix` (`ui/comparison-matrix.js`, `ui/comparison-matrix-model.js`) for council findings, model benchmarks, and architecture trade-offs.
 
 ```json
 {
@@ -240,7 +240,7 @@ Backed by `ComparisonMatrix` (`ui/comparison-matrix.js`) for council findings, m
 ---
 
 ### 3.8 `flow`
-Backed by `FlowController` (`ui/flow.js`, `ui/flow-model.js`). Strictly visualization — graph interactions never execute workflows or shell commands.
+Backed by `FlowGraphController` / `FlowGraph` (`ui/flow.js`) and `FlowController` (`ui/flow-model.js`). Strictly visualization — graph interactions never execute workflows or shell commands.
 
 ```json
 {
@@ -291,7 +291,7 @@ Interactive or read-only checklist with progress summary.
 ---
 
 ### 3.10 `form`
-Backed by `StructuredForm` (`ui/structured-form.js`) and `validateField` (`ui/forms-model.js`) for agent questions, configuration, and human approval gates.
+Backed by `StructuredFormController` / `StructuredForm` (`ui/structured-form.js`, `ui/structured-form-model.js`) and `validateField` (`ui/forms-model.js`) for agent questions, configuration, and human approval gates.
 
 ```json
 {
@@ -355,7 +355,7 @@ Backed by `TabStripController` (`ui/composites.js`).
 ---
 
 ### 3.12 `master_detail`
-Backed by `MasterDetail` (`ui/master-detail.js`). Switches automatically between side-by-side (`>640 px`) and stacked/drill-in (`340–640 px`).
+Backed by `MasterDetailController` / `MasterDetail` (`ui/master-detail.js`, `ui/master-detail-model.js`). Switches automatically between side-by-side (`>640 px`) and stacked/drill-in (`340–640 px`).
 
 ```json
 {
@@ -408,14 +408,18 @@ Named responsive container composing child blocks cleanly from 340 px to 900 px+
 /**
  * Validate and normalize an untrusted artifact JSON value.
  * Never throws; returns a deterministic validation result.
+ * `validateArtifactDocument` is exported as an alias of `validateArtifact`.
  */
 export function validateArtifact(input, options = {})
-// options: { strict?: boolean (default false), maxDepth?: number (default 6), maxBlocks?: number (default 128) }
+export const validateArtifactDocument = validateArtifact;
+// options: { strict?: boolean (default false), allowUnknownBlocks?: boolean, maxDepth?: number (default 6), maxBlocks?: number (default 128) }
 // returns: {
-//   ok: boolean,            // true iff errors.length === 0
-//   artifact: object|null,  // deep-cloned normalized document (null if envelope invalid or ok === false)
-//   errors: Array<Issue>,   // fatal schema/referential errors
-//   warnings: Array<Issue>, // non-fatal notices (e.g., unknown block degraded to fallback when strict: false)
+//   ok: boolean,             // true iff errors.length === 0
+//   valid: boolean,          // alias of ok
+//   artifact: object|null,   // deep-cloned normalized document (null if envelope invalid or ok === false)
+//   normalized: object|null, // alias of artifact
+//   errors: Array<Issue>,    // fatal schema/referential errors (with JSON pointer paths like #/blocks/0/...)
+//   warnings: Array<Issue>,  // non-fatal notices (e.g., unknown block normalized to kind: "unknown_block_fallback")
 // }
 
 /** Strict wrapper that throws an ArtifactValidationError if !result.ok. */
@@ -506,7 +510,7 @@ Artifacts declare interactive relationships between blocks in the top-level `lin
 
 ## 7. Widget API & `workbench.ui.*` Integration
 
-An `ArtifactController` (`ui/artifact.js`) registers cleanly with Herdr's Native Widget API (`docs/ARCHITECTURE.md#6-agent-widget-api-protocol`) and `scopeUI`:
+`ArtifactController` (`ui/artifact-model.js`) and `ArtifactHost` / `ArtifactView` (`ui/artifact.js`) integrate cleanly with Herdr's Native Widget API (`docs/ARCHITECTURE.md#6-agent-widget-api-protocol`), `DataStateView` / `FreshnessBadge` (`ui/data.js`), and opt-in `scopeUI`:
 
 ### State Exposure (`workbench.ui.<mod>.artifact.<id>`)
 ```json
@@ -524,7 +528,7 @@ An `ArtifactController` (`ui/artifact.js`) registers cleanly with Herdr's Native
 }
 ```
 
-### Widget API Actions (`target: "artifact.<id>"`)
+### Widget API Actions (`ArtifactController.dispatchAction`, `target: "artifact.<id>"`)
 All mutations require `if_revision` from a fresh `get`, check `busy()`, verify `context.space`, execute synchronously, and cache up to 16 idempotent receipts:
 
 | Action | Arguments | Behavior |

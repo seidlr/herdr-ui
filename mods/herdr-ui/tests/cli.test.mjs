@@ -32,7 +32,28 @@ function walkJsFiles(dir) {
 
 test("herdr-ui list prints all registry components and presets from any cwd or symlink", () => {
   const out = runHerdrUi(["list"], { cwd: os.tmpdir() });
-  for (const name of ["core", "forms", "sparkline", "toasts", "table", "chart", "tabs", "command-palette", "all"]) {
+  for (const name of [
+    "core",
+    "data",
+    "forms",
+    "sparkline",
+    "toasts",
+    "table",
+    "chart",
+    "tabs",
+    "command-palette",
+    "tree-grid",
+    "gantt",
+    "timeline-gantt",
+    "structured-form",
+    "master-detail",
+    "comparison",
+    "comparison-matrix",
+    "charts",
+    "flow",
+    "artifact",
+    "all",
+  ]) {
     assert.match(out, new RegExp(`\\b${name}\\b`), `list output should include ${name}`);
   }
 
@@ -317,6 +338,94 @@ test("herdr-ui skill install supports --dir, --dry-run, non-destructive skip, --
     // 7. Invalid --agent / --scope rejected cleanly
     assert.throws(() => runHerdrUi(["skill", "install", "--agent", "bogus"], { cwd: projectDir }));
     assert.throws(() => runHerdrUi(["skill", "install", "--scope", "bogus"], { cwd: projectDir }));
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test("Phase 2 CLI tiers: artifact pulls transitive deps, aliases work, and all generates collision-free barrel", () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "herdr-ui-p2-cli-test-"));
+  const tmpHome = path.join(tmpRoot, "herdr-home");
+
+  try {
+    // 1. `add artifact` pulls all required transitive dependencies + icons with zero ../ imports
+    const artMod = "artifact-consumer";
+    const artRes = JSON.parse(
+      runHerdrUi(["add", artMod, "artifact", "--home", tmpHome, "--json"], { cwd: os.tmpdir() })
+    );
+    const artUiDir = path.join(tmpHome, "mods", artMod, "ui");
+    for (const comp of [
+      "core",
+      "data",
+      "forms",
+      "sparkline",
+      "table",
+      "chart",
+      "tabs",
+      "tree-grid",
+      "structured-form",
+      "master-detail",
+      "comparison",
+      "charts",
+      "flow",
+      "artifact",
+    ]) {
+      assert.ok(artRes.components.includes(comp), `artifact closure should include ${comp}`);
+    }
+    for (const file of [
+      "data-model.js",
+      "data.js",
+      "tree-grid-model.js",
+      "tree-grid.js",
+      "structured-form-model.js",
+      "structured-form.js",
+      "master-detail-model.js",
+      "master-detail.js",
+      "comparison-matrix-model.js",
+      "comparison-matrix.js",
+      "charts-model.js",
+      "charts.js",
+      "flow-model.js",
+      "flow.js",
+      "artifact-model.js",
+      "artifact.js",
+      "index.js",
+    ]) {
+      assert.ok(fs.existsSync(path.join(artUiDir, file)), `Expected ${file} in artifact consumer`);
+    }
+    assert.ok(fs.existsSync(path.join(artUiDir, "icons", "branch.svg")), "flow branch.svg icon should be copied");
+
+    // 2. Preset aliases `timeline-gantt` and `comparison-matrix` resolve cleanly
+    const aliasMod = "alias-consumer";
+    const aliasRes = JSON.parse(
+      runHerdrUi(["add", aliasMod, "timeline-gantt", "comparison-matrix", "--home", tmpHome, "--json"], {
+        cwd: os.tmpdir(),
+      })
+    );
+    assert.ok(aliasRes.components.includes("gantt"), "timeline-gantt alias resolves to gantt");
+    assert.ok(aliasRes.components.includes("comparison"), "comparison-matrix alias resolves to comparison");
+    const aliasIndex = fs.readFileSync(path.join(tmpHome, "mods", aliasMod, "ui", "index.js"), "utf8");
+    assert.match(aliasIndex, /computeBarGeometry as computeTimelineBarGeometry/);
+    assert.match(aliasIndex, /ComparisonMatrixController/);
+
+    // 3. `add all` installs every module + all 27 icons with zero ../ imports and valid JS syntax
+    const allMod = "all-consumer";
+    runHerdrUi(["add", allMod, "all", "--home", tmpHome], { cwd: os.tmpdir() });
+    const allUiDir = path.join(tmpHome, "mods", allMod, "ui");
+    const iconsCount = fs.readdirSync(path.join(allUiDir, "icons")).filter((f) => f.endsWith(".svg")).length;
+    assert.equal(iconsCount, 27, "all preset should copy all 27 SVG icons");
+
+    const allIndex = fs.readFileSync(path.join(allUiDir, "index.js"), "utf8");
+    assert.match(allIndex, /computeBarGeometry as computeTimelineBarGeometry/);
+    assert.match(allIndex, /clamp as flowClamp/);
+    assert.match(allIndex, /ChartController as ChartModelController/);
+    assert.match(allIndex, /ArtifactHost/);
+
+    for (const file of walkJsFiles(allUiDir)) {
+      const src = fs.readFileSync(file, "utf8");
+      assert.doesNotMatch(src, /from\s+["']\.\.\//, `${path.relative(allUiDir, file)} must not import ../`);
+      execFileSync(process.execPath, ["--check", file], { stdio: ["ignore", "pipe", "pipe"] });
+    }
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }

@@ -3,17 +3,123 @@ import { sparklineMetric } from "./sparkline-model.js";
 
 export const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
-export function filterSort(rows, columns, query = "", status = "all", sort = { key: "name", direction: "asc" }, statusKey = "status") {
+function resolveColumnScalar(row, column, key) {
+  const raw = row?.[key];
+  if (column?.type === "sparkline") return sparklineMetric(raw, column.sparkline);
+  return raw;
+}
+
+/**
+ * Check whether a single row satisfies a per-column filter specification.
+ * Supports:
+ * - string (case-insensitive substring, or exact match when `column.filterType === "enum"`)
+ * - array of allowed values (enum/multi-select)
+ * - numeric range object `{ min?, max? }`
+ * - operator object `{ op: "eq" | "contains" | "in" | "range" | "gt" | "gte" | "lt" | "lte", value?, min?, max? }`
+ * - custom predicate `(value, row, column) => boolean`
+ */
+export function matchesColumnFilter(row, column, filterSpec, colKey = column?.key) {
+  if (filterSpec === undefined || filterSpec === null || filterSpec === "" || filterSpec === "all") {
+    return true;
+  }
+  const key = colKey ?? column?.key;
+  const raw = resolveColumnScalar(row, column, key);
+
+  if (typeof filterSpec === "function") {
+    return Boolean(filterSpec(raw, row, column));
+  }
+
+  if (Array.isArray(filterSpec)) {
+    if (filterSpec.length === 0) return true;
+    const allowed = new Set(filterSpec.map(v => String(v).toLowerCase()));
+    return raw != null && allowed.has(String(raw).toLowerCase());
+  }
+
+  if (typeof filterSpec === "object") {
+    const op = filterSpec.op;
+    if (op === "eq") {
+      if (filterSpec.value === undefined || filterSpec.value === null || filterSpec.value === "") return true;
+      return raw != null && String(raw).toLowerCase() === String(filterSpec.value).toLowerCase();
+    }
+    if (op === "contains") {
+      const needle = String(filterSpec.value ?? "").trim().toLowerCase();
+      if (!needle) return true;
+      return raw != null && String(raw).toLowerCase().includes(needle);
+    }
+    if (op === "in" && Array.isArray(filterSpec.value)) {
+      return matchesColumnFilter(row, column, filterSpec.value, key);
+    }
+    if (op === "gt" || op === "gte" || op === "lt" || op === "lte") {
+      const num = Number(raw);
+      const target = Number(filterSpec.value);
+      if (!Number.isFinite(target)) return true;
+      if (!Number.isFinite(num)) return false;
+      if (op === "gt") return num > target;
+      if (op === "gte") return num >= target;
+      if (op === "lt") return num < target;
+      return num <= target;
+    }
+    // Numeric range `{ min?, max? }`
+    const hasMin = filterSpec.min !== undefined && filterSpec.min !== null && filterSpec.min !== "";
+    const hasMax = filterSpec.max !== undefined && filterSpec.max !== null && filterSpec.max !== "";
+    if (hasMin || hasMax) {
+      const num = Number(raw);
+      if (!Number.isFinite(num)) return false;
+      if (hasMin && num < Number(filterSpec.min)) return false;
+      if (hasMax && num > Number(filterSpec.max)) return false;
+      return true;
+    }
+    return true;
+  }
+
+  if (typeof filterSpec === "number") {
+    return Number(raw) === filterSpec;
+  }
+
+  const needle = String(filterSpec).trim().toLowerCase();
+  if (!needle) return true;
+  if (raw == null) return false;
+  if (column?.filterType === "enum") {
+    return String(raw).toLowerCase() === needle;
+  }
+  return String(raw).toLowerCase().includes(needle);
+}
+
+export function filterSort(
+  rows,
+  columns,
+  query = "",
+  status = "all",
+  sort = { key: "name", direction: "asc" },
+  statusKey = "status",
+  columnFilters = null,
+) {
   const list = Array.isArray(rows) ? rows : [];
   const cols = Array.isArray(columns) ? columns : [];
   const terms = String(query ?? "").trim().toLowerCase().split(/\s+/).filter(Boolean);
   const sortKey = sort?.key;
   const sortDirection = sort?.direction ?? "asc";
   const column = cols.find(item => item.key === sortKey);
+  const colMap = new Map(cols.map(item => [item.key, item]));
+  const activeColFilters =
+    columnFilters && typeof columnFilters === "object"
+      ? Object.entries(columnFilters).filter(
+          ([, spec]) =>
+            spec !== undefined &&
+            spec !== null &&
+            spec !== "" &&
+            spec !== "all" &&
+            !(Array.isArray(spec) && spec.length === 0),
+        )
+      : [];
+
   return list
     .map((row, index) => ({ row, index }))
     .filter(({ row }) => {
       if (status != null && status !== "all" && row?.[statusKey] !== status) return false;
+      for (const [colKey, spec] of activeColFilters) {
+        if (!matchesColumnFilter(row, colMap.get(colKey), spec, colKey)) return false;
+      }
       if (!terms.length) return true;
       const text = cols.map(item => row?.[item.key] ?? "").join(" ").toLowerCase();
       return terms.every(term => text.includes(term));
@@ -33,6 +139,162 @@ export function filterSort(rows, columns, query = "", status = "all", sort = { k
       return (sortDirection === "desc" ? -value : value) || a.index - b.index;
     })
     .map(item => item.row);
+}
+
+/**
+ * Compute per-column aggregates (`sum`, `avg`, `min`, `max`, `count`, or custom function)
+ * for a set of table rows.
+ */
+export function computeAggregates(rows, columns = [], spec = null) {
+  const list = Array.isArray(rows) ? rows : [];
+  const cols = Array.isArray(columns) ? columns : [];
+  const colMap = new Map(cols.map(col => [col.key, col]));
+  const rules = new Map();
+
+  for (const col of cols) {
+    if (col?.aggregate != null) rules.set(col.key, col.aggregate);
+  }
+  if (spec && typeof spec === "object") {
+    for (const [key, rule] of Object.entries(spec)) {
+      if (rule != null) rules.set(key, rule);
+    }
+  }
+
+  const result = {};
+  for (const [key, rule] of rules) {
+    const col = colMap.get(key);
+    const rawValues = list.map(row => resolveColumnScalar(row, col, key));
+    if (typeof rule === "function") {
+      result[key] = rule(rawValues, list, col);
+      continue;
+    }
+    const op = String(rule).toLowerCase();
+    if (op === "count") {
+      result[key] = rawValues.filter(v => v !== null && v !== undefined && v !== "").length;
+      continue;
+    }
+    const nums = rawValues
+      .filter(v => v !== null && v !== undefined && v !== "" && typeof v !== "boolean")
+      .map(Number)
+      .filter(Number.isFinite);
+    if (nums.length === 0) {
+      result[key] = null;
+      continue;
+    }
+    if (op === "sum") {
+      result[key] = nums.reduce((acc, n) => acc + n, 0);
+    } else if (op === "avg" || op === "mean") {
+      result[key] = nums.reduce((acc, n) => acc + n, 0) / nums.length;
+    } else if (op === "min") {
+      result[key] = Math.min(...nums);
+    } else if (op === "max") {
+      result[key] = Math.max(...nums);
+    } else {
+      result[key] = null;
+    }
+  }
+  return result;
+}
+
+/**
+ * Group table rows by a column key or custom extractor function, attaching per-group
+ * row counts, collapsed flags, and column aggregates.
+ */
+export function groupRows(
+  rows,
+  groupBy,
+  { columns = [], collapsedGroups = null, aggregates = null } = {},
+) {
+  const list = Array.isArray(rows) ? rows : [];
+  if (!groupBy) return [];
+  const groups = new Map();
+  for (const row of list) {
+    const raw = typeof groupBy === "function" ? groupBy(row) : row?.[groupBy];
+    const key = raw === null || raw === undefined || raw === "" ? "(Ungrouped)" : String(raw);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(row);
+  }
+  const result = [];
+  for (const [key, groupItems] of groups) {
+    const collapsed =
+      collapsedGroups instanceof Set
+        ? collapsedGroups.has(key)
+        : Boolean(collapsedGroups && collapsedGroups[key]);
+    result.push({
+      key,
+      label: key,
+      rows: groupItems,
+      count: groupItems.length,
+      collapsed,
+      aggregates: computeAggregates(groupItems, columns, aggregates),
+    });
+  }
+  return result;
+}
+
+/** Strict RFC-4180 CSV cell escaping. */
+export function escapeCsvCell(value) {
+  if (value === null || value === undefined) return "";
+  const str = typeof value === "object" ? JSON.stringify(value) : String(value);
+  if (/[",\r\n]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+/**
+ * Export table rows as RFC-4180 CSV or pretty-printed JSON.
+ */
+export function exportTableData(rows, columns = [], format = "csv", options = {}) {
+  const list = Array.isArray(rows) ? rows : [];
+  const fmt = String(format ?? "csv").trim().toLowerCase();
+  const cols =
+    Array.isArray(columns) && columns.length > 0
+      ? columns
+      : list.length > 0
+        ? Object.keys(list[0]).map(key => ({ key, label: key }))
+        : [];
+
+  if (fmt === "csv") {
+    const lineEnding = options.lineEnding ?? "\r\n";
+    const includeHeader = options.includeHeader !== false;
+    const lines = [];
+    if (includeHeader) {
+      lines.push(cols.map(col => escapeCsvCell(col.label ?? col.key)).join(","));
+    }
+    for (const row of list) {
+      lines.push(
+        cols
+          .map(col => {
+            const val =
+              typeof options.formatValue === "function"
+                ? options.formatValue(row?.[col.key], row, col)
+                : row?.[col.key];
+            return escapeCsvCell(val);
+          })
+          .join(","),
+      );
+    }
+    return lines.join(lineEnding);
+  }
+
+  if (fmt === "json") {
+    const indent = options.indent !== undefined ? options.indent : 2;
+    const records = list.map(row => {
+      if (options.includeAllFields || cols.length === 0) return { ...row };
+      const record = {};
+      if (row && Object.hasOwn(row, "id") && !cols.some(c => c.key === "id")) {
+        record.id = row.id;
+      }
+      for (const col of cols) {
+        record[col.key] = row?.[col.key] ?? null;
+      }
+      return record;
+    });
+    return JSON.stringify(records, null, indent);
+  }
+
+  throw new Error(`Unsupported export format '${format}'; expected 'csv' or 'json'`);
 }
 
 export function paginate(rows, requested, size) {

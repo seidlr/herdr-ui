@@ -148,15 +148,31 @@ function findPrecedingJsDoc(source, matchIndex) {
 function classifyExportKind(keyword, name, extendsClause, rhs) {
   if (keyword === "class") {
     if (extendsClause && /\bView\b/.test(extendsClause)) return "view";
-    if (/Controller$|Center$|^UIHost$/.test(name)) return "controller";
+    if (/Controller$|Center$|Host$|Bus$|Store$|^UIHost$/.test(name)) return "controller";
     return "class";
   }
   if (keyword === "function") return "function";
-  if (keyword === "const") {
+  if (keyword === "const" || keyword === "let") {
     if (rhs && /^[A-Za-z_$][A-Za-z0-9_$]*\s*;?$/.test(rhs.trim())) return "alias";
     return "const";
   }
   return keyword;
+}
+
+function parseNamedSpecifiers(block) {
+  return block
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/\/\/[^\n]*/g, "")
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map((part) => {
+      const asMatch = part.match(/^([A-Za-z_$][A-Za-z0-9_$]*)\s+as\s+([A-Za-z_$][A-Za-z0-9_$]*)$/);
+      return {
+        localName: asMatch ? asMatch[1] : part,
+        exportName: asMatch ? asMatch[2] : part,
+      };
+    });
 }
 
 function extractModuleMetadata(fileName) {
@@ -165,22 +181,48 @@ function extractModuleMetadata(fileName) {
 
   const hostImports = new Set();
   const localImports = new Set();
-  const importRe = /^import\s+(?:[\s\S]*?\s+from\s+)?["']([^"']+)["'];?/gm;
+  const localImportBindings = new Map();
+  const importRe = /^import\s+([\s\S]*?)\s+from\s+["']([^"']+)["'];?/gm;
   let m;
   while ((m = importRe.exec(source)) !== null) {
-    const spec = m[1];
-    if (spec.startsWith(".")) localImports.add(spec);
-    else hostImports.add(spec);
+    const clause = m[1].trim();
+    const spec = m[2];
+    if (spec.startsWith(".")) {
+      localImports.add(spec);
+      const fromFile = spec.replace(/^\.\//, "");
+      const namedMatch = clause.match(/\{([\s\S]*?)\}/);
+      if (namedMatch) {
+        for (const { localName, exportName } of parseNamedSpecifiers(namedMatch[1])) {
+          localImportBindings.set(exportName, { file: fromFile, importedName: localName });
+        }
+      }
+      const defMatch = clause.match(/^([A-Za-z_$][A-Za-z0-9_$]*)(?:\s*,|$)/);
+      if (defMatch && defMatch[1] !== "type") {
+        localImportBindings.set(defMatch[1], { file: fromFile, importedName: "default" });
+      }
+    } else {
+      hostImports.add(spec);
+    }
   }
 
   const exportsMap = new Map();
+  const starReExports = [];
   const addExport = (entry) => {
     const existing = exportsMap.get(entry.name);
-    if (!existing || (existing.kind === "re-export" && entry.kind !== "re-export")) {
+    if (!existing) {
       exportsMap.set(entry.name, entry);
-    } else if (entry.isDefault && !existing.isDefault) {
-      existing.isDefault = true;
+      return;
     }
+    if (existing.kind === "re-export" && entry.kind !== "re-export") {
+      exportsMap.set(entry.name, {
+        ...entry,
+        isDefault: Boolean(entry.isDefault || existing.isDefault),
+        isNamed: Boolean(entry.isNamed || existing.isNamed),
+      });
+      return;
+    }
+    if (entry.isDefault) existing.isDefault = true;
+    if (entry.isNamed) existing.isNamed = true;
   };
 
   // export [default] class Name [extends Base]
@@ -193,6 +235,7 @@ function extractModuleMetadata(fileName) {
       name,
       kind: classifyExportKind("class", name, ext, ""),
       isDefault,
+      isNamed: !isDefault,
       signature: ext ? `class ${name} extends ${ext}` : `class ${name}`,
       summary: findPrecedingJsDoc(source, m.index),
     });
@@ -209,45 +252,53 @@ function extractModuleMetadata(fileName) {
       name,
       kind: "function",
       isDefault,
+      isNamed: !isDefault,
       signature: `${name}(${shortParams})`,
       summary: findPrecedingJsDoc(source, m.index),
     });
   }
 
-  // export const Name = ...
-  const constRe = /^export\s+const\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*([^\n]+)/gm;
+  // export const|let Name = ...
+  const constRe = /^export\s+(const|let)\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*([^\n]+)/gm;
   while ((m = constRe.exec(source)) !== null) {
-    const name = m[1];
-    const rhs = m[2].trim();
-    const kind = classifyExportKind("const", name, "", rhs);
+    const keyword = m[1];
+    const name = m[2];
+    const rhs = m[3].trim();
+    const kind = classifyExportKind(keyword, name, "", rhs);
     const isArrowFn = /^(\([^)]*\)|[A-Za-z_$][A-Za-z0-9_$]*)\s*=>/.test(rhs);
     addExport({
       name,
       kind: isArrowFn ? "function" : kind,
       isDefault: false,
-      signature: kind === "alias" ? `${name} = ${rhs.replace(/;$/, "")}` : `const ${name}`,
+      isNamed: true,
+      signature: kind === "alias" ? `${name} = ${rhs.replace(/;$/, "")}` : `${keyword} ${name}`,
       summary: findPrecedingJsDoc(source, m.index) || (kind === "alias" ? `Alias for ${rhs.replace(/;$/, "")}.` : ""),
     });
+  }
+
+  // export * from "./file.js"
+  const starRe = /^export\s+\*\s+from\s+["']\.\/([^"']+)["'];?/gm;
+  while ((m = starRe.exec(source)) !== null) {
+    starReExports.push(m[1]);
   }
 
   // export { a, b as c } [from "./file.js"]
   const namedBlockRe = /^export\s*\{([\s\S]*?)\}(?:\s*from\s*["']([^"']+)["'])?\s*;?/gm;
   while ((m = namedBlockRe.exec(source)) !== null) {
     const fromSpec = m[2] || null;
-    const names = m[1]
-      .split(",")
-      .map((part) => part.trim())
-      .filter(Boolean);
-    for (const part of names) {
-      const asMatch = part.match(/^([A-Za-z_$][A-Za-z0-9_$]*)\s+as\s+([A-Za-z_$][A-Za-z0-9_$]*)$/);
-      const localName = asMatch ? asMatch[1] : part;
-      const exportName = asMatch ? asMatch[2] : part;
+    for (const { localName, exportName } of parseNamedSpecifiers(m[1])) {
+      const boundImport = !fromSpec ? localImportBindings.get(localName) : null;
+      const targetFile = fromSpec ? fromSpec.replace(/^\.\//, "") : boundImport?.file || null;
+      const targetName = fromSpec ? localName : boundImport?.importedName || localName;
       addExport({
         name: exportName,
         kind: "re-export",
-        isDefault: localName === "default",
-        reExportedFrom: fromSpec || null,
-        signature: fromSpec ? `re-export from ${fromSpec}` : `export { ${exportName} }`,
+        isDefault: exportName === "default",
+        isNamed: exportName !== "default",
+        reExportedFrom: targetFile ? `./${targetFile}` : null,
+        reExportSourceFile: targetFile,
+        reExportSourceName: targetName,
+        signature: targetFile ? `re-export from ./${targetFile}` : `export { ${exportName} }`,
         summary: "",
       });
     }
@@ -265,6 +316,7 @@ function extractModuleMetadata(fileName) {
         name,
         kind: "default",
         isDefault: true,
+        isNamed: false,
         signature: `default ${name}`,
         summary: findPrecedingJsDoc(source, m.index),
       });
@@ -275,6 +327,7 @@ function extractModuleMetadata(fileName) {
     file: fileName,
     hostImports: [...hostImports].sort(),
     localImports: [...localImports].sort(),
+    starReExports,
     exports: [...exportsMap.values()],
   };
 }
@@ -282,17 +335,30 @@ function extractModuleMetadata(fileName) {
 function parseBarrelIndex() {
   const source = fs.readFileSync(path.join(UI_DIR, "index.js"), "utf8");
   const entries = [];
-  const starRe = /^export\s+\*\s+from\s+["']\.\/([^"']+)["'];?/gm;
-  const defaultRe = /^export\s+\{\s*default\s+as\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*\}\s+from\s+["']\.\/([^"']+)["'];?/gm;
+  const stmtRe = /^export\s+(?:\*\s+from\s+["']\.\/([^"']+)["']|\{([\s\S]*?)\}\s*from\s+["']\.\/([^"']+)["'])\s*;?/gm;
 
   let m;
-  while ((m = starRe.exec(source)) !== null) {
-    entries.push({ type: "star", file: m[1] });
-  }
-  while ((m = defaultRe.exec(source)) !== null) {
-    entries.push({ type: "defaultAs", exportName: m[1], file: m[2] });
+  while ((m = stmtRe.exec(source)) !== null) {
+    if (m[1]) {
+      entries.push({ type: "star", file: m[1] });
+    } else if (m[2] && m[3]) {
+      entries.push({
+        type: "named",
+        file: m[3],
+        specifiers: parseNamedSpecifiers(m[2]),
+      });
+    }
   }
   return entries;
+}
+
+function extractChartTypes() {
+  const full = path.join(UI_DIR, "charts-model.js");
+  if (!fs.existsSync(full)) return [];
+  const src = fs.readFileSync(full, "utf8");
+  const match = src.match(/CHART_TYPES\s*=\s*(?:Object\.freeze\s*\(\s*)?\[([^\]]+)\]/);
+  if (!match) return [];
+  return [...match[1].matchAll(/["']([^"']+)["']/g)].map((m) => m[1]);
 }
 
 function extractSparklineTypes() {
@@ -443,21 +509,83 @@ function buildCatalog(pkg, docsContent, skillMarkdown) {
     modulesByFile.set(file, extractModuleMetadata(file));
   }
 
-  // Resolve re-exported summaries & kinds from sibling model files (e.g. forms.js -> forms-model.js)
+  // Resolve transitive `export *` and re-exported summaries/kinds from exact sibling files
+  function resolveExportTarget(fileName, symbolName, visited = new Set()) {
+    const key = `${fileName}:${symbolName}`;
+    if (visited.has(key)) return null;
+    visited.add(key);
+    const mod = modulesByFile.get(fileName);
+    if (!mod) return null;
+
+    if (symbolName === "default") {
+      const def = mod.exports.find((e) => e.isDefault);
+      if (def) return { entry: def, sourceFile: fileName };
+      return null;
+    }
+
+    const direct = mod.exports.find((e) => e.name === symbolName && e.isNamed);
+    if (direct) {
+      if (direct.kind === "re-export" && direct.reExportSourceFile) {
+        const resolved = resolveExportTarget(
+          direct.reExportSourceFile,
+          direct.reExportSourceName || direct.name,
+          visited
+        );
+        if (resolved) return resolved;
+      }
+      const sourceFile = direct.reExportedFrom
+        ? direct.reExportedFrom.replace(/^\.\//, "")
+        : fileName;
+      return { entry: direct, sourceFile };
+    }
+
+    for (const starFile of mod.starReExports || []) {
+      const resolved = resolveExportTarget(starFile, symbolName, visited);
+      if (resolved) return resolved;
+    }
+    return null;
+  }
+
   for (const mod of modulesByFile.values()) {
+    // Expand any `export * from "./sibling.js"` inside a module
+    const existingNames = new Set(mod.exports.map((e) => e.name));
+    for (const starFile of mod.starReExports || []) {
+      const targetMod = modulesByFile.get(starFile);
+      if (!targetMod) continue;
+      for (const exp of targetMod.exports) {
+        if (!exp.isNamed || existingNames.has(exp.name)) continue;
+        existingNames.add(exp.name);
+        mod.exports.push({
+          ...exp,
+          isDefault: false,
+          reExportedFrom: `./${starFile}`,
+          reExportSourceFile: starFile,
+          reExportSourceName: exp.name,
+        });
+      }
+    }
+
     for (const exp of mod.exports) {
-      if (exp.kind === "re-export") {
+      if (exp.kind !== "re-export") continue;
+      let resolved = null;
+      if (exp.reExportSourceFile) {
+        resolved = resolveExportTarget(exp.reExportSourceFile, exp.reExportSourceName || exp.name);
+      }
+      if (!resolved) {
         for (const candidate of modulesByFile.values()) {
           if (candidate.file === mod.file) continue;
           const match = candidate.exports.find((e) => e.name === exp.name && e.kind !== "re-export");
           if (match) {
-            exp.kind = match.kind;
-            exp.signature = match.signature;
-            exp.summary = match.summary;
-            exp.reExportedFrom = `./${candidate.file}`;
+            resolved = { entry: match, sourceFile: candidate.file };
             break;
           }
         }
+      }
+      if (resolved) {
+        exp.kind = resolved.entry.kind;
+        exp.signature = resolved.entry.signature;
+        exp.summary = resolved.entry.summary;
+        exp.reExportedFrom = `./${resolved.sourceFile}`;
       }
     }
   }
@@ -475,38 +603,50 @@ function buildCatalog(pkg, docsContent, skillMarkdown) {
     }
   }
 
-  // Flatten barrel exports in canonical order
+  // Flatten barrel exports in exact canonical order (including `as` aliases & multi-file re-exports)
   const barrelExportsMap = new Map();
   for (const b of barrelEntries) {
     const mod = modulesByFile.get(b.file);
     if (!mod) continue;
     if (b.type === "star") {
       for (const exp of mod.exports) {
-        if (exp.isDefault && exp.kind === "view" && b.file === "sparkline.js") {
-          // Exported via `export { default as Sparkline }` right after `export *`
-          continue;
-        }
+        if (!exp.isNamed) continue;
         if (!barrelExportsMap.has(exp.name)) {
-          barrelExportsMap.set(exp.name, {
+          const item = {
             name: exp.name,
             kind: exp.kind,
             module: b.file,
             registryComponents: fileToRegistry.get(b.file) || [],
             signature: exp.signature,
             summary: exp.summary,
-          });
+          };
+          if (exp.reExportedFrom && exp.reExportedFrom !== `./${b.file}`) {
+            item.sourceModule = exp.reExportedFrom.replace(/^\.\//, "");
+          }
+          barrelExportsMap.set(exp.name, item);
         }
       }
-    } else if (b.type === "defaultAs") {
-      const defExp = mod.exports.find((e) => e.isDefault || e.name === b.exportName);
-      barrelExportsMap.set(b.exportName, {
-        name: b.exportName,
-        kind: defExp ? defExp.kind : "view",
-        module: b.file,
-        registryComponents: fileToRegistry.get(b.file) || [],
-        signature: defExp ? defExp.signature : `class ${b.exportName}`,
-        summary: defExp ? defExp.summary : "",
-      });
+    } else if (b.type === "named") {
+      for (const { localName, exportName } of b.specifiers) {
+        if (barrelExportsMap.has(exportName)) continue;
+        const resolved = resolveExportTarget(b.file, localName);
+        const match = resolved?.entry || null;
+        const sourceFile = resolved?.sourceFile || b.file;
+        const isAlias = localName !== exportName && localName !== "default";
+        const item = {
+          name: exportName,
+          kind: match ? match.kind : localName === "default" ? "view" : "const",
+          module: b.file,
+          registryComponents: fileToRegistry.get(b.file) || fileToRegistry.get(sourceFile) || [],
+          signature: match ? match.signature : `${exportName}`,
+          summary:
+            (match && match.summary) ||
+            (isAlias ? `Aliased export of ${localName} from ${sourceFile}.` : ""),
+        };
+        if (isAlias) item.aliasOf = localName;
+        if (sourceFile !== b.file) item.sourceModule = sourceFile;
+        barrelExportsMap.set(exportName, item);
+      }
     }
   }
 
@@ -516,15 +656,20 @@ function buildCatalog(pkg, docsContent, skillMarkdown) {
   // Build registry component cards dynamically from REGISTRY
   const registry = {};
   for (const [name, entry] of Object.entries(REGISTRY)) {
-    const resolvedIcons = entry.icons.includes("*") ? allIcons : entry.icons.filter((i) => allIcons.includes(i));
+    const isAlias = Boolean(entry.preset && entry.files.length === 0 && entry.deps.length === 1);
+    const aliasFor = isAlias ? entry.deps[0] : null;
+    const effectiveFiles = isAlias && REGISTRY[aliasFor] ? REGISTRY[aliasFor].files : entry.files;
+    const effectiveIconList = isAlias && REGISTRY[aliasFor] ? REGISTRY[aliasFor].icons : entry.icons;
+    const resolvedIcons = effectiveIconList.includes("*")
+      ? allIcons
+      : effectiveIconList.filter((i) => allIcons.includes(i));
     const fileExports = barrelExports
-      .filter((e) => entry.files.includes(e.module))
+      .filter((e) => effectiveFiles.includes(e.module) || (e.sourceModule && effectiveFiles.includes(e.sourceModule)))
       .map((e) => e.name);
 
-    // Highlight primary exports if multiple registry components share a file (composites.js)
+    // Highlight primary exports if multiple registry components share a file (composites.js) or tier has many helpers
     const mentionedInDesc = fileExports.filter((sym) => {
       if (entry.description.includes(sym)) return true;
-      // Match sibling View for a mentioned *Controller (e.g. DataTableController -> DataTable)
       const controllerMatch = entry.description.match(/([A-Z][A-Za-z0-9]+)Controller/g) || [];
       return controllerMatch.some((ctrl) => {
         const stem = ctrl.replace(/Controller$/, "");
@@ -536,6 +681,7 @@ function buildCatalog(pkg, docsContent, skillMarkdown) {
       name,
       description: entry.description,
       preset: Boolean(entry.preset),
+      ...(aliasFor ? { aliasFor } : {}),
       deps: entry.deps,
       files: entry.files,
       iconCount: resolvedIcons.length,
@@ -559,7 +705,7 @@ function buildCatalog(pkg, docsContent, skillMarkdown) {
       hostImports: mod.hostImports,
       localImports: mod.localImports,
       exportCount: mod.exports.length,
-      exports: mod.exports,
+      exports: mod.exports.map(({ reExportSourceFile, reExportSourceName, ...clean }) => clean),
     };
   });
 
@@ -628,6 +774,7 @@ function buildCatalog(pkg, docsContent, skillMarkdown) {
     constraints: HERDR_CONSTRAINTS,
     uiStatePrefix: extractUiStatePrefix(),
     sparklineTypes: extractSparklineTypes(),
+    chartTypes: extractChartTypes(),
     cli: extractCliMetadata(pkg),
     registry,
     modules,
@@ -695,14 +842,17 @@ function buildLlmsTxt(catalog) {
   ];
 
   for (const comp of Object.values(catalog.registry)) {
-    const depNote = comp.preset
-      ? "[preset]"
-      : comp.deps.length
-        ? `(deps: ${comp.deps.join(", ")})`
-        : "(base)";
-    const exportsNote = comp.primaryExports.length
-      ? ` Exports: \`${comp.primaryExports.slice(0, 12).join("`, `")}\`${comp.primaryExports.length > 12 ? ` (+${comp.primaryExports.length - 12} more)` : ""}.`
-      : "";
+    const depNote = comp.aliasFor
+      ? `[alias -> ${comp.aliasFor}]`
+      : comp.preset
+        ? "[preset]"
+        : comp.deps.length
+          ? `(deps: ${comp.deps.join(", ")})`
+          : "(base)";
+    const exportsNote =
+      !comp.preset && comp.primaryExports.length
+        ? ` Exports: \`${comp.primaryExports.slice(0, 12).join("`, `")}\`${comp.primaryExports.length > 12 ? ` (+${comp.primaryExports.length - 12} more)` : ""}.`
+        : "";
     lines.push(`- \`${comp.name}\` ${depNote}: ${comp.description}.${exportsNote}`);
   }
 
@@ -749,7 +899,7 @@ function buildLlmsFullTxt(catalog, docsContent, toastReadme, skillMarkdown) {
       "| --- | --- | --- | --- | --- |",
       ...Object.values(catalog.registry).map(
         (c) =>
-          `| \`${c.name}\` | ${c.deps.length ? c.deps.map((d) => `\`${d}\``).join(", ") : "—"} | ${c.files.length ? c.files.map((f) => `\`${f}\``).join(", ") : "preset"} | ${c.iconCount} | \`${c.installCommand}\` |`
+          `| \`${c.name}\` | ${c.deps.length ? c.deps.map((d) => `\`${d}\``).join(", ") : "—"} | ${c.files.length ? c.files.map((f) => `\`${f}\``).join(", ") : c.aliasFor ? `alias (\`${c.aliasFor}\`)` : "preset"} | ${c.iconCount} | \`${c.installCommand}\` |`
       ),
       "",
       `### Barrel Exports (\`mods/herdr-ui/ui/index.js\` — ${catalog.barrelExports.length} symbols)`,
@@ -757,8 +907,11 @@ function buildLlmsFullTxt(catalog, docsContent, toastReadme, skillMarkdown) {
       "| --- | --- | --- | --- | --- |",
       ...catalog.barrelExports.map(
         (e) =>
-          `| \`${e.name}\` | \`${e.kind}\` | \`${e.module}\` | ${e.registryComponents.map((r) => `\`${r}\``).join(", ") || "—"} | ${(e.summary || e.signature || "").replace(/\|/g, "\\|")} |`
+          `| \`${e.name}\`${e.aliasOf ? ` *(alias of \`${e.aliasOf}\`)*` : ""} | \`${e.kind}\` | \`${e.module}\` | ${e.registryComponents.map((r) => `\`${r}\``).join(", ") || "—"} | ${(e.summary || e.signature || "").replace(/\|/g, "\\|")} |`
       ),
+      "",
+      `### Analytical Chart Types (${catalog.chartTypes.length})`,
+      catalog.chartTypes.map((t) => `\`${t}\``).join(", "),
       "",
       `### Sparkline Types (${catalog.sparklineTypes.length})`,
       catalog.sparklineTypes.map((t) => `\`${t}\``).join(", "),
@@ -1621,8 +1774,8 @@ function buildIndexHtml(catalog) {
     "# Initialize core primitives, icons, config.js, and manifest.json in your mod",
     "npx herdr-ui init my-mod",
     "",
-    "# Add forms, interactive tables, charts, sparklines, tabs, or toasts",
-    "npx herdr-ui add my-mod forms table chart toasts",
+    "# Add forms, interactive tables, charts, flow graphs, or declarative artifacts",
+    "npx herdr-ui add my-mod forms table charts flow artifact toasts",
     "",
     "# Check local drift & safely update upstream components",
     "npx herdr-ui diff my-mod",
@@ -1639,7 +1792,7 @@ function buildIndexHtml(catalog) {
         .map((r) => `<span class="badge">${escapeHtml(r)}</span>`)
         .join(" ");
       return `<tr>
-  <td><code>${escapeHtml(exp.name)}</code></td>
+  <td><code>${escapeHtml(exp.name)}</code>${exp.aliasOf ? ` <span class="badge badge-alias">alias of ${escapeHtml(exp.aliasOf)}</span>` : ""}</td>
   <td><span class="badge badge-${escapeHtml(exp.kind)}">${escapeHtml(exp.kind)}</span></td>
   <td><code>${escapeHtml(exp.module)}</code></td>
   <td>${regBadges || "—"}</td>
@@ -1679,7 +1832,7 @@ function buildIndexHtml(catalog) {
       if (reg !== "all" && !(item.registryComponents || []).includes(reg)) return false;
       if (kind !== "all" && item.kind !== kind) return false;
       if (!q) return true;
-      const hay = [item.name, item.kind, item.module, item.summary, item.signature, ...(item.registryComponents || [])]
+      const hay = [item.name, item.aliasOf, item.kind, item.module, item.sourceModule, item.summary, item.signature, ...(item.registryComponents || [])]
         .join(" ").toLowerCase();
       return hay.includes(q);
     });
@@ -1688,8 +1841,9 @@ function buildIndexHtml(catalog) {
     tbody.innerHTML = filtered.length
       ? filtered.map((item) => {
           const regs = (item.registryComponents || []).map((r) => '<span class="badge">' + esc(r) + '</span>').join(" ");
+          const aliasBadge = item.aliasOf ? ' <span class="badge badge-alias">alias of ' + esc(item.aliasOf) + '</span>' : "";
           return '<tr>'
-            + '<td><code>' + esc(item.name) + '</code></td>'
+            + '<td><code>' + esc(item.name) + '</code>' + aliasBadge + '</td>'
             + '<td><span class="badge badge-' + esc(item.kind) + '">' + esc(item.kind) + '</span></td>'
             + '<td><code>' + esc(item.module) + '</code></td>'
             + '<td>' + (regs || "—") + '</td>'
@@ -1735,8 +1889,9 @@ function buildIndexHtml(catalog) {
     </div>
     <div class="stat-strip">
       <span class="stat-chip"><strong>${catalog.barrelExports.length}</strong> barrel exports</span>
-      <span class="stat-chip"><strong>${nonPresetNames.length}</strong> registry packages</span>
-      <span class="stat-chip"><strong>${catalog.sparklineTypes.length}</strong> sparkline chart types</span>
+      <span class="stat-chip"><strong>${nonPresetNames.length}</strong> registry tiers</span>
+      <span class="stat-chip"><strong>${catalog.chartTypes.length}</strong> analytical chart types</span>
+      <span class="stat-chip"><strong>${catalog.sparklineTypes.length}</strong> sparkline types</span>
       <span class="stat-chip"><strong>${catalog.icons.count}</strong> Lucide-style SVG icons</span>
       <span class="stat-chip"><strong>${catalog.schema.allowlistedBlockCount}</strong> declarative artifact blocks</span>
       <span class="stat-chip"><strong>0</strong> runtime npm deps</span>
@@ -1823,7 +1978,7 @@ function buildIndexHtml(catalog) {
       ${registryEntries
         .map(
           (entry) => `<div class="card">
-        <h3><code>${escapeHtml(entry.name)}</code> ${entry.preset ? '<span class="badge badge-view">preset</span>' : ""}</h3>
+        <h3><code>${escapeHtml(entry.name)}</code> ${entry.aliasFor ? `<span class="badge badge-alias">alias → ${escapeHtml(entry.aliasFor)}</span>` : entry.preset ? '<span class="badge badge-view">preset</span>' : ""}</h3>
         <p>${escapeHtml(entry.description)}</p>
         <p style="font-size:12px;">
           ${entry.deps.length ? `Deps: ${entry.deps.map((d) => `<code>${escapeHtml(d)}</code>`).join(", ")} · ` : ""}

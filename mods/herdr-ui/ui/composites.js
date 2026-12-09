@@ -25,10 +25,13 @@ import {
   brushWindow,
   clamp,
   columnWidth,
+  computeAggregates,
   computeDomain,
+  exportTableData,
   filterSort,
   formatDuration,
   formatTime,
+  groupRows,
   matchingCommands,
   nearestPoint,
   paginate,
@@ -241,9 +244,35 @@ export class TabStrip extends View {
   close() { this.controller?.close(); }
 }
 
+function formatAggregateValue(value, column) {
+  if (value === null || value === undefined) return "—";
+  if (column?.type === "duration" && Number.isFinite(Number(value))) {
+    return formatDuration(Number(value));
+  }
+  if (typeof value === "number" && Number.isFinite(value)) {
+    if (Number.isInteger(value)) return String(value);
+    return Math.abs(value) >= 100 ? value.toFixed(0) : value.toFixed(1);
+  }
+  return String(value);
+}
+
+function formatColumnFilterChip(column, key, spec) {
+  const label = column?.label ?? key;
+  if (Array.isArray(spec)) return `${label}: ${spec.join(", ")}`;
+  if (spec && typeof spec === "object") {
+    if (spec.op) return `${label} ${spec.op} ${spec.value ?? ""}`.trim();
+    const min = spec.min !== undefined && spec.min !== null && spec.min !== "" ? spec.min : "−∞";
+    const max = spec.max !== undefined && spec.max !== null && spec.max !== "" ? spec.max : "∞";
+    return `${label}: ${min}..${max}`;
+  }
+  if (typeof spec === "function") return `${label}: custom`;
+  return `${label}: ${spec}`;
+}
+
 /**
- * Multi-instance-safe interactive data table with search, optional status filters,
- * sortable & resizable columns, inline sparklines, pagination, selection, and expandable details.
+ * Multi-instance-safe interactive data table with search, optional status & per-column filters,
+ * sortable & resizable columns, row grouping & column aggregates, CSV/JSON export, LinkBus
+ * selection/filter binding, inline sparklines, pagination, selection, and expandable details.
  * Every GPUI element ID is prefixed with `${this.id}-` so multiple tables coexist cleanly.
  */
 export class DataTableController {
@@ -259,6 +288,15 @@ export class DataTableController {
     searchKeys = [],
     statusFilters = null,
     statusKey = "status",
+    columnFilters = null,
+    groupBy = null,
+    aggregates = null,
+    showAggregates = true,
+    exportable = false,
+    onExport = null,
+    linkBus = null,
+    linkSource = null,
+    compactWidth = 420,
     pageSize = 8,
     selectable = true,
     expandable = true,
@@ -288,6 +326,17 @@ export class DataTableController {
     ];
     this.statusFilters = normalizeStatusFilters(statusFilters);
     this.statusKey = statusKey;
+    this.columnFilters = columnFilters && typeof columnFilters === "object" ? { ...columnFilters } : {};
+    this.groupBy = groupBy ?? null;
+    this.collapsedGroups = new Set();
+    this.aggregates = aggregates && typeof aggregates === "object" ? { ...aggregates } : null;
+    this.showAggregates = showAggregates !== false;
+    this.exportable = Boolean(exportable || onExport);
+    this.onExport = onExport;
+    this.linkBus = linkBus ?? null;
+    this.linkSource = linkSource ?? this.id;
+    this.compactWidth = Number.isFinite(compactWidth) && compactWidth > 0 ? compactWidth : 420;
+    this.width = null;
     this.pageSize = Math.max(1, pageSize || 8);
     this.selectable = Boolean(selectable);
     this.expandable = Boolean(expandable);
@@ -315,6 +364,50 @@ export class DataTableController {
     this.expanded = new Set();
     this.drag = null;
     this.lastSparkSelection = null;
+
+    this._unsubscribeLink = null;
+    if (this.linkBus && typeof this.linkBus.subscribe === "function") {
+      this._unsubscribeLink = this.linkBus.subscribe(
+        ["select", "filter", "clear"],
+        event => this._handleLinkEvent(event),
+        { source: this.linkSource }
+      );
+    }
+  }
+
+  _handleLinkEvent(event) {
+    if (!event) return;
+    if (event.channel === "select") {
+      const incoming = Array.isArray(event.payload?.ids) ? event.payload.ids : [];
+      const validIds = new Set(this.rows.map(row => row.id));
+      this.selected = new Set(incoming.filter(id => validIds.has(id)));
+      this.onSelectChange?.([...this.selected], null);
+    } else if (event.channel === "filter") {
+      const incoming = event.payload?.filters;
+      if (incoming && typeof incoming === "object") {
+        const colKeys = new Set(this.columns.map(col => col.key));
+        const nextFilters = {};
+        for (const [k, v] of Object.entries(incoming)) {
+          if (colKeys.has(k)) nextFilters[k] = v;
+        }
+        this.columnFilters = nextFilters;
+        if (this.statusFilters.length > 0 && Object.hasOwn(incoming, this.statusKey)) {
+          this.status = incoming[this.statusKey] ?? "all";
+        }
+        this.page = 1;
+      }
+    } else if (event.channel === "clear") {
+      const ch = event.payload?.channel ?? "all";
+      if (ch === "all" || ch === "select") {
+        this.selected.clear();
+        this.onSelectChange?.([], null);
+      }
+      if (ch === "all" || ch === "filter") {
+        this.columnFilters = {};
+        this.status = "all";
+        this.page = 1;
+      }
+    }
   }
 
   setRows(rows) {
@@ -334,11 +427,26 @@ export class DataTableController {
     if (props.title !== undefined) this.title = props.title;
     if (props.subtitle !== undefined) this.subtitle = props.subtitle;
     if (props.statusFilters !== undefined) this.statusFilters = normalizeStatusFilters(props.statusFilters);
+    if (props.columnFilters !== undefined) {
+      this.columnFilters = props.columnFilters && typeof props.columnFilters === "object" ? { ...props.columnFilters } : {};
+      this.page = 1;
+    }
+    if (props.groupBy !== undefined) {
+      this.groupBy = props.groupBy ?? null;
+      this.collapsedGroups.clear();
+      this.page = 1;
+    }
+    if (props.aggregates !== undefined) {
+      this.aggregates = props.aggregates && typeof props.aggregates === "object" ? { ...props.aggregates } : null;
+    }
     if (props.pageSize != null) this.pageSize = Math.max(1, props.pageSize);
     if (props.action === "blur") for (const spark of this.sparks.values()) spark.blur();
     if (props.action === "reset") {
       this.query?.set_value("");
       this.status = "all";
+      this.columnFilters = {};
+      this.groupBy = null;
+      this.collapsedGroups.clear();
       this.page = 1;
       const firstSortable = this.columns.find(col => col.sortable !== false);
       this.sort = { key: firstSortable?.key ?? this.columns[0]?.key ?? "", direction: "asc" };
@@ -350,8 +458,88 @@ export class DataTableController {
     }
   }
 
+  setColumnFilter(colKey, value, cx = null) {
+    if (!colKey) return;
+    const isEmpty =
+      value === undefined ||
+      value === null ||
+      value === "" ||
+      value === "all" ||
+      (Array.isArray(value) && value.length === 0);
+    if (isEmpty) {
+      delete this.columnFilters[colKey];
+    } else {
+      this.columnFilters[colKey] = value;
+    }
+    this.page = 1;
+    this.linkBus?.filter?.(this.linkSource, colKey, isEmpty ? null : value);
+    cx?.notify?.();
+  }
+
+  clearColumnFilters(cx = null) {
+    this.columnFilters = {};
+    this.page = 1;
+    this.linkBus?.clear?.(this.linkSource, "filter");
+    cx?.notify?.();
+  }
+
+  setGroupBy(colKey, cx = null) {
+    this.groupBy = colKey || null;
+    this.collapsedGroups.clear();
+    this.page = 1;
+    cx?.notify?.();
+  }
+
+  toggleGroup(groupKey, cx = null) {
+    const key = String(groupKey);
+    if (this.collapsedGroups.has(key)) this.collapsedGroups.delete(key);
+    else this.collapsedGroups.add(key);
+    cx?.notify?.();
+  }
+
   filtered() {
-    return filterSort(this.rows, this.searchColumns, this.query.value(), this.status, this.sort, this.statusKey);
+    return filterSort(
+      this.rows,
+      this.searchColumns,
+      this.query.value(),
+      this.status,
+      this.sort,
+      this.statusKey,
+      this.columnFilters
+    );
+  }
+
+  grouped() {
+    if (!this.groupBy) return [];
+    return groupRows(this.filtered(), this.groupBy, {
+      columns: this.columns,
+      collapsedGroups: this.collapsedGroups,
+      aggregates: this.aggregates,
+    });
+  }
+
+  computeAggregates(scope = "filtered") {
+    let targetRows;
+    if (scope === "selected") {
+      targetRows = this.rows.filter(row => this.selected.has(row.id));
+    } else if (scope === "all") {
+      targetRows = this.rows;
+    } else {
+      targetRows = this.filtered();
+    }
+    return computeAggregates(targetRows, this.columns, this.aggregates);
+  }
+
+  exportData(format = "csv", { scope = "filtered", ...options } = {}) {
+    let targetRows;
+    if (scope === "selected") {
+      targetRows = this.rows.filter(row => this.selected.has(row.id));
+    } else if (scope === "all") {
+      targetRows = this.rows;
+    } else {
+      targetRows = this.filtered();
+    }
+    return exportTableData(targetRows, this.columns, format, options);
   }
 
   view() {
@@ -361,15 +549,19 @@ export class DataTableController {
   clearFilters(cx) {
     this.query.set_value("");
     this.status = "all";
+    this.columnFilters = {};
     this.page = 1;
-    cx?.notify();
+    this.linkBus?.clear?.(this.linkSource, "filter");
+    cx?.notify?.();
   }
 
   toggleSelect(rowId, checked, cx) {
     if (checked) this.selected.add(rowId);
     else this.selected.delete(rowId);
-    this.onSelectChange?.([...this.selected], cx);
-    cx?.notify();
+    const ids = [...this.selected];
+    this.onSelectChange?.(ids, cx);
+    this.linkBus?.select?.(this.linkSource, ids);
+    cx?.notify?.();
   }
 
   spark(row, column) {
@@ -425,18 +617,127 @@ export class DataTableController {
       );
   }
 
+  renderGroupHeader(group, groupIndex, rowIndex, width, t) {
+    const colMap = new Map(this.columns.map(col => [col.key, col]));
+    const aggSummary = Object.entries(group.aggregates ?? {})
+      .filter(([, val]) => val !== null && val !== undefined)
+      .map(([key, val]) => `${colMap.get(key)?.label ?? key}: ${formatAggregateValue(val, colMap.get(key))}`)
+      .join(" · ");
+
+    return TableRow.new(`${this.id}-group-${groupIndex}`, rowIndex)
+      .flex()
+      .h(34)
+      .flex_none()
+      .bg(t.surface)
+      .border_b(1)
+      .border_color(t.border)
+      .child(
+        TableCell.new(`${this.id}-group-cell-${groupIndex}`, 1)
+          .w(Math.max(width, 200))
+          .px(10)
+          .flex()
+          .items_center()
+          .child(
+            NativeButton.new(`${this.id}-group-toggle-${groupIndex}`)
+              .w_full()
+              .h_full()
+              .flex()
+              .items_center()
+              .gap(8)
+              .hover(s => s.bg(t.hover))
+              .focus(s => s.border_1().border_color(t.accent))
+              .accessibility_label(`${group.collapsed ? "Expand" : "Collapse"} group ${group.label}`)
+              .on_click((_event, cx) => this.toggleGroup(group.key, cx))
+              .child(
+                svg(iconPath(group.collapsed ? "chevron-right" : "chevron-down"))
+                  .size(10)
+                  .text_color(t.muted)
+              )
+              .child(text(group.label, t.foreground, 12).font_semibold().truncate())
+              .child(Badge(String(group.count), { id: `${this.id}-group-count-${groupIndex}`, variant: "neutral" }))
+              .when(Boolean(aggSummary), el =>
+                el.child(text(aggSummary, t.dim, 11).flex_1().text_right().truncate())
+              )
+          )
+      );
+  }
+
+  renderAggregateRow(aggregates, rowIndex, t) {
+    let colNum = 1;
+    const row = TableRow.new(`${this.id}-aggregates-row`, rowIndex)
+      .flex()
+      .h(34)
+      .flex_none()
+      .bg(t.raised)
+      .border_t(1)
+      .border_color(t.border);
+
+    if (this.selectable) {
+      row.child(TableCell.new(`${this.id}-agg-lead-select`, colNum++).w(30).flex_none());
+    }
+    if (this.expandable) {
+      row.child(TableCell.new(`${this.id}-agg-lead-expand`, colNum++).w(24).flex_none());
+    }
+
+    for (const [idx, column] of this.columns.entries()) {
+      const hasVal = Object.hasOwn(aggregates, column.key);
+      const val = hasVal ? formatAggregateValue(aggregates[column.key], column) : (idx === 0 ? "Summary" : "");
+      row.child(
+        TableCell.new(`${this.id}-agg-cell-${column.key}`, colNum++)
+          .w(this.widths[column.key])
+          .flex_none()
+          .px(10)
+          .flex()
+          .items_center()
+          .min_w(0)
+          .child(
+            text(val, hasVal ? t.foreground : t.dim, 11)
+              .font_semibold()
+              .w_full()
+              .truncate()
+              .when(column.type === "duration" || column.type === "number", el => el.text_right())
+          )
+      );
+    }
+    return row;
+  }
+
+  _triggerExport(format, cx) {
+    const scope = this.selected.size > 0 ? "selected" : "filtered";
+    const payload = this.exportData(format, { scope });
+    if (typeof this.onExport === "function") {
+      this.onExport(payload, format, scope, cx);
+    } else if (typeof cx?.write_to_clipboard === "function") {
+      cx.write_to_clipboard(payload);
+    }
+    cx?.notify?.();
+    return payload;
+  }
+
   render(cx) {
     const t = theme();
+    const compact = this.width !== null && this.width <= this.compactWidth;
     const filtered = this.filtered();
+    const groups = this.groupBy ? this.grouped() : null;
     const view = paginate(filtered, this.page, this.pageSize);
-    const visible = new Set(view.rows.map(row => row.id));
+    const activeRows = groups
+      ? groups.flatMap(g => (g.collapsed ? [] : g.rows))
+      : view.rows;
+    const visible = new Set(activeRows.map(row => row.id));
     for (const [, spark] of this.sparks) {
       if (!visible.has(spark.options.rowId)) spark.blur();
     }
     const sparkCols = this.columns.filter(c => c.type === "sparkline");
-    for (const row of view.rows) {
+    for (const row of activeRows) {
       for (const col of sparkCols) this.spark(row, col);
     }
+
+    const aggregates = this.showAggregates ? computeAggregates(filtered, this.columns, this.aggregates) : {};
+    const hasAggregates = Object.keys(aggregates).length > 0;
+    const activeColFilterEntries = Object.entries(this.columnFilters ?? {}).filter(
+      ([, v]) => v !== undefined && v !== null && v !== "" && v !== "all" && !(Array.isArray(v) && v.length === 0)
+    );
+    const hasAnyFilter = Boolean(this.query.value()) || this.status !== "all" || activeColFilterEntries.length > 0;
 
     scopeUI(
       `table.${this.id}`,
@@ -446,13 +747,17 @@ export class DataTableController {
         title: this.title,
         query: this.query.value(),
         status_filter: this.status,
+        column_filters: this.columnFilters,
+        group_by: this.groupBy,
+        collapsed_groups: [...this.collapsedGroups],
+        aggregates: hasAggregates ? aggregates : null,
         sort: this.sort,
         page: view.page,
         pages: view.pages,
         page_size: this.pageSize,
         row_count: this.rows.length,
         filtered_count: filtered.length,
-        visible_row_ids: view.rows.map(row => row.id),
+        visible_row_ids: activeRows.map(row => row.id),
         selected_row_ids: [...this.selected],
         expanded_row_ids: [...this.expanded],
         column_widths: this.widths,
@@ -465,7 +770,7 @@ export class DataTableController {
     const leadWidth = (this.selectable ? 30 : 0) + (this.expandable ? 24 : 0);
     const width = this.columns.reduce((sum, column) => sum + this.widths[column.key], leadWidth);
     const extraCols = (this.selectable ? 1 : 0) + (this.expandable ? 1 : 0);
-    const allSelected = view.rows.length > 0 && view.rows.every(row => this.selected.has(row.id));
+    const allSelected = activeRows.length > 0 && activeRows.every(row => this.selected.has(row.id));
 
     let colNum = 1;
     const heading = TableRow.new(`${this.id}-head-row`, 1).flex().h(34).bg(t.raised).text_color(t.muted);
@@ -483,11 +788,13 @@ export class DataTableController {
               allSelected,
               "Select rows on this page",
               (checked, cx) => {
-                for (const row of view.rows) {
+                for (const row of activeRows) {
                   if (checked) this.selected.add(row.id);
                   else this.selected.delete(row.id);
                 }
-                this.onSelectChange?.([...this.selected], cx);
+                const ids = [...this.selected];
+                this.onSelectChange?.(ids, cx);
+                this.linkBus?.select?.(this.linkSource, ids);
                 cx.notify();
               },
               t
@@ -579,11 +886,27 @@ export class DataTableController {
 
     let rowNumber = 2;
     const rowElements = [];
-    for (const row of view.rows) {
-      rowElements.push(...this.renderRow(row, rowNumber, width, leadWidth, t, cx));
-      rowNumber += this.expandable && this.expanded.has(row.id) ? 2 : 1;
+    if (groups) {
+      for (const [groupIndex, group] of groups.entries()) {
+        rowElements.push(this.renderGroupHeader(group, groupIndex, rowNumber++, width, t));
+        if (!group.collapsed) {
+          for (const row of group.rows) {
+            rowElements.push(...this.renderRow(row, rowNumber, width, leadWidth, t, cx));
+            rowNumber += this.expandable && this.expanded.has(row.id) ? 2 : 1;
+          }
+        }
+      }
+    } else {
+      for (const row of view.rows) {
+        rowElements.push(...this.renderRow(row, rowNumber, width, leadWidth, t, cx));
+        rowNumber += this.expandable && this.expanded.has(row.id) ? 2 : 1;
+      }
+    }
+    if (hasAggregates && filtered.length > 0) {
+      rowElements.push(this.renderAggregateRow(aggregates, rowNumber++, t));
     }
 
+    const colMap = new Map(this.columns.map(col => [col.key, col]));
     const body = TableBody.new(`${this.id}-body`).flex().flex_col().children(rowElements);
     const table = Table.new(`${this.id}-table`)
       .w(Math.max(width, 200))
@@ -602,23 +925,26 @@ export class DataTableController {
           .min_h(0)
           .overflow_y_scrollbar()
           .child(body)
-          .when(!view.rows.length, el =>
+          .when(!filtered.length, el =>
             el.child(
               v_flex()
-                .p(24)
+                .p(compact ? 16 : 24)
                 .gap(8)
                 .child(text(this.emptyTitle, t.foreground, 13).font_medium())
                 .child(text(this.emptyBody, t.muted, 12))
-                .when(Boolean(this.query.value()) || this.status !== "all", empty =>
+                .when(hasAnyFilter, empty =>
                   empty.child(toolbarButton(`${this.id}-clear-empty`, "Clear filters", (_e, cx) => this.clearFilters(cx), t))
                 )
             )
           )
       );
 
+    const hPad = compact ? 10 : 14;
+
     return v_flex()
       .id(this.id)
       .size_full()
+      .min_w(0)
       .min_h(0)
       .overflow_hidden()
       .rounded(10)
@@ -626,6 +952,13 @@ export class DataTableController {
       .border_color(t.border)
       .bg(t.background)
       .text_color(t.foreground)
+      .on_size_change(({ width: measured }, cx) => {
+        const logical = measured / (settings()?.zoom || 1);
+        if (Math.abs((this.width ?? 0) - logical) > 0.5) {
+          this.width = logical;
+          cx.notify();
+        }
+      })
       .on_window_mouse_move((event, cx) => {
         if (!this.drag) return;
         if (event.pressed_button !== "left") {
@@ -645,17 +978,19 @@ export class DataTableController {
         el.child(
           h_flex()
             .flex_none()
-            .px(14)
-            .pt(14)
-            .pb(10)
-            .gap(10)
+            .flex_wrap()
+            .px(hPad)
+            .pt(compact ? 10 : 14)
+            .pb(compact ? 8 : 10)
+            .gap(8)
             .items_center()
             .justify_between()
             .child(
               v_flex()
+                .min_w(0)
                 .gap(3)
-                .when(Boolean(this.title), h => h.child(text(this.title, t.foreground, 14.5).font_semibold()))
-                .when(Boolean(this.subtitle), h => h.child(text(this.subtitle, t.dim, 11)))
+                .when(Boolean(this.title), h => h.child(text(this.title, t.foreground, compact ? 13.5 : 14.5).font_semibold().truncate()))
+                .when(Boolean(this.subtitle), h => h.child(text(this.subtitle, t.dim, 11).truncate()))
             )
             .child(text(`${filtered.length} / ${this.rows.length}`, t.muted, 11))
         )
@@ -663,9 +998,9 @@ export class DataTableController {
       .child(
         v_flex()
           .flex_none()
-          .px(14)
-          .pt(this.title || this.subtitle ? 0 : 12)
-          .pb(10)
+          .px(hPad)
+          .pt(this.title || this.subtitle ? 0 : (compact ? 10 : 12))
+          .pb(compact ? 8 : 10)
           .gap(8)
           .child(
             Input.new(this.query)
@@ -701,14 +1036,41 @@ export class DataTableController {
                 )
             )
           )
+          .when(activeColFilterEntries.length > 0, el =>
+            el.child(
+              h_flex()
+                .flex_wrap()
+                .items_center()
+                .gap(5)
+                .children(
+                  activeColFilterEntries.map(([colKey, spec]) =>
+                    Badge(formatColumnFilterChip(colMap.get(colKey), colKey, spec), {
+                      id: `${this.id}-colfilter-${colKey}`,
+                      variant: "info",
+                      onRemove: (_ev, cx) => this.setColumnFilter(colKey, null, cx),
+                    })
+                  )
+                )
+                .child(
+                  toolbarButton(
+                    `${this.id}-clear-colfilters`,
+                    "Clear column filters",
+                    (_ev, cx) => this.clearColumnFilters(cx),
+                    t
+                  )
+                )
+            )
+          )
       )
       .child(v_flex().id(`${this.id}-scroll-x`).flex_1().min_h(0).overflow_x_scrollbar().child(table))
       .child(
         h_flex()
-          .h(38)
+          .min_h(38)
           .flex_none()
-          .px(12)
-          .gap(7)
+          .flex_wrap()
+          .px(compact ? 8 : 12)
+          .py(compact ? 5 : 0)
+          .gap(compact ? 5 : 7)
           .items_center()
           .border_t(1)
           .border_color(t.border)
@@ -717,34 +1079,56 @@ export class DataTableController {
               this.selectable ? `${this.selected.size} selected` : `${filtered.length} rows`,
               t.muted,
               11
-            ).flex_1()
+            ).flex_1().min_w(0).truncate()
           )
-          .child(
-            toolbarButton(
-              `${this.id}-page-prev`,
-              "Previous",
-              (_event, cx) => {
-                this.page = view.page - 1;
-                cx.notify();
-              },
-              t
-            )
-              .disabled(view.page === 1)
-              .when(view.page === 1, el => el.opacity(0.4))
+          .when(this.exportable, el =>
+            el
+              .child(
+                toolbarButton(
+                  `${this.id}-export-csv`,
+                  "CSV",
+                  (_event, cx) => this._triggerExport("csv", cx),
+                  t
+                )
+              )
+              .child(
+                toolbarButton(
+                  `${this.id}-export-json`,
+                  "JSON",
+                  (_event, cx) => this._triggerExport("json", cx),
+                  t
+                )
+              )
           )
-          .child(text(`${view.page} / ${view.pages}`, t.muted, 11))
-          .child(
-            toolbarButton(
-              `${this.id}-page-next`,
-              "Next",
-              (_event, cx) => {
-                this.page = view.page + 1;
-                cx.notify();
-              },
-              t
-            )
-              .disabled(view.page === view.pages)
-              .when(view.page === view.pages, el => el.opacity(0.4))
+          .when(!groups, el =>
+            el
+              .child(
+                toolbarButton(
+                  `${this.id}-page-prev`,
+                  compact ? "Prev" : "Previous",
+                  (_event, cx) => {
+                    this.page = view.page - 1;
+                    cx.notify();
+                  },
+                  t
+                )
+                  .disabled(view.page === 1)
+                  .when(view.page === 1, btn => btn.opacity(0.4))
+              )
+              .child(text(`${view.page} / ${view.pages}`, t.muted, 11))
+              .child(
+                toolbarButton(
+                  `${this.id}-page-next`,
+                  "Next",
+                  (_event, cx) => {
+                    this.page = view.page + 1;
+                    cx.notify();
+                  },
+                  t
+                )
+                  .disabled(view.page === view.pages)
+                  .when(view.page === view.pages, btn => btn.opacity(0.4))
+              )
           )
       );
   }
@@ -901,6 +1285,8 @@ export class DataTableController {
   }
 
   close() {
+    this._unsubscribeLink?.();
+    this._unsubscribeLink = null;
     scopeUI(`table.${this.id}`, { mounted: false }, { expose: this.expose, scope: this.scope });
     this.query?.release();
     for (const handle of Object.values(this.handles ?? {})) handle.release();

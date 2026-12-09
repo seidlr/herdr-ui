@@ -16,7 +16,7 @@ Herdr Desktop renders mods directly through native Rust/GPUI bindings exposed to
    - `herdr-ui init <mod>` and `herdr-ui add <mod> <components...>` resolve the component dependency closure, copy the selected `.js` modules and `.svg` icons directly into `mods/<mod>/ui/`, and generate a local `mods/<mod>/ui/index.js` barrel.
    - `config.js` is automatically stamped during copy so `iconPrefix` becomes `"mods/<mod>/ui/icons"` and `modName` becomes `"<mod>"`, keeping icon paths valid even when a mod is cloned.
    - `mods/<mod>/ui/manifest.json` records SHA-256 digests of every installed file. `herdr-ui diff` classifies files as `clean`, `modified`, `outdated`, `modified+outdated`, or `missing`. `herdr-ui update` updates clean outdated files without overwriting local edits unless `--force` is passed.
-6. **Pure-JS model separation:** Complex data, validation, geometry, and keyboard-navigation logic lives in host-free `*-model.js` modules (`ui-state-model.js`, `forms-model.js`, `sparkline-model.js`, `model.js`) so unit tests run directly under `node --test` with zero GPUI mocks.
+6. **Pure-JS model separation:** Complex data, validation, geometry, graph layout, and keyboard-navigation logic lives in host-free `*-model.js` modules (`ui-state-model.js`, `data-model.js`, `forms-model.js`, `sparkline-model.js`, `model.js`, `tree-grid-model.js`, `timeline-gantt-model.js`, `structured-form-model.js`, `master-detail-model.js`, `comparison-matrix-model.js`, `charts-model.js`, `flow-model.js`, `artifact-model.js`) so unit tests run directly under `node --test` with zero GPUI mocks.
 7. **`checking()` safety:** `herdr-app check` executes mod modules headlessly to verify imports and structure. Every side effect — shared-state publishing (`scopeUI`), background command loops (`cx.spawn`), `localStorage` access, `notify()`, and `openOverlay()` — is guarded with `if (checking()) return;`.
 
 ---
@@ -91,7 +91,7 @@ close() {
 - `host.close()` aliases `dispose()`, allowing nested `UIHost` instances.
 
 ### Multi-Instance Safe `id` Prefixing
-GPUI identifies interactive elements, scroll containers, and popovers by string ID within a window. Every stateful controller (`DataTableController`, `TimeSeriesController`, `SparklineController`, `SelectController`, `ComboboxController`, `DropdownMenuController`, `FilterBarController`, `TabStripController`, `CommandPaletteController`) requires or defaults an explicit `id` and prefixes **every** child element ID with `${this.id}-` (for example `${this.id}-row-${row.id}`, `${this.id}-spark-${row.id}-${col.key}`, `${this.id}-popover`).
+GPUI identifies interactive elements, scroll containers, and popovers by string ID within a window. Every stateful controller (`DataTableController`, `TimeSeriesController`, `SparklineController`, `SelectController`, `ComboboxController`, `DropdownMenuController`, `FilterBarController`, `TabStripController`, `CommandPaletteController`, `DataSourceController`, `NotificationInboxController`, `TreeGridController`, `TimelineGanttController`, `StructuredFormController`, `MasterDetailController`, `ComparisonMatrixController`, `ChartController`, `FlowGraphController`, `ArtifactController` / `ArtifactHost`) requires or defaults an explicit `id` and prefixes **every** child element ID with `${this.id}-` (for example `${this.id}-row-${row.id}`, `${this.id}-spark-${row.id}-${col.key}`, `${this.id}-popover`).
 
 - Multiple instances of the same controller coexist in one view as long as callers supply distinct `id` strings.
 - Popover-backed controllers (`SelectController`, `ComboboxController`, `DropdownMenuController`, `CommandPaletteController`) construct their option lists **only while open**, keeping closed render trees minimal and avoiding hidden duplicate IDs.
@@ -145,7 +145,7 @@ Native UI interactions (clicks, selections, filters, hovered/pinned chart points
 
 While `workbench.ui.*` provides passive, last-known state inspection, the **Native Widget API** (established in Herdr's Workbench gallery `WIDGET_API.md`, `widget-api.js`, and `widget-api-model.js`) provides **live acknowledged reads and validated mutations** over Herdr's existing local app socket — with no HTTP server, no extra permissions, and no shell execution.
 
-`herdr-ui` adopts and extends this protocol directly so every new widget (including Phase 2 Interactive Artifacts, `TreeGrid`, `TimelineGantt`, `StructuredForm`, `Plot`, and `Flow`) speaks one consistent contract.
+`herdr-ui` adopts and extends this protocol directly through `WidgetApiController` / `createWidgetApi` (`ui/data-model.js`) and `ArtifactController.dispatchAction` (`ui/artifact-model.js`) so every widget (`DataTable`, `TreeGrid`, `TimelineGantt`, `StructuredForm`, `MasterDetail`, `ComparisonMatrix`, `AnalyticalChart`, `FlowGraph`, and `ArtifactView`) speaks one consistent contract.
 
 ### Transport & Discovery
 - **Host identity:** Each live mod host creates a unique `instance` ID (`<owner>-<timestamp>-<rand>`) and publishes its descriptor under `workbench.widget_api.<instance>` in shared state.
@@ -179,29 +179,32 @@ While `workbench.ui.*` provides passive, last-known state inspection, the **Nati
 
 ---
 
-## 7. Async States & Data-Source Adapters
+## 7. Async States, Data-Source Adapters & Cross-Widget Linking
 
-To prevent disconnected demo-only widgets, data-connected `herdr-ui` components standardize on two lightweight contracts:
+Implemented in `mods/herdr-ui/ui/data-model.js` (pure JS) and `mods/herdr-ui/ui/data.js` (native GPUI):
 
-### Async State Envelope
-Any data-backed widget or artifact block can carry an explicit state descriptor:
+### Async State Envelope (`DATA_STATES`, `DataSourceController`, `DataStateView`)
+Any data-backed widget or artifact block uses `createDataEnvelope` / `DataSourceController` (`createDataSource`) and renders consistent states via `DataStateView` (alias `AsyncStateContainer`) and `FreshnessBadge`:
 
 ```js
 {
-  status: "ready", // "loading" | "warming-up" | "ready" | "empty" | "stale" | "error"
-  source: "live",  // "live" | "snapshot" | "sample"
+  status: "ready", // DATA_STATES: "loading" | "warming-up" | "ready" | "empty" | "stale" | "error"
+  source: "live",  // DATA_SOURCES: "live" | "snapshot" | "sample"
   updatedAt: 1765296000000,
+  staleAfterMs: 60000,
   message: "",     // optional warming-up / error / stale explanation
-  samplesNeeded: 3 // optional hint for warming-up state
+  isSample: false  // sample fixtures are strictly opt-in
 }
 ```
 
-- **Live-first rule:** Operational monitors initialize with `source: "live"` and `status: "warming-up"` until real observations arrive; sample fixtures are opt-in only.
-- **`stale` preservation:** When a refresh fails after prior data loaded, keep rendering the last-known dataset with a visible `stale` badge and last-updated timestamp rather than blanking the panel.
+- **Live-first rule:** `DataSourceController` defaults to `source: "live"` and `status: "warming-up"` until real observations arrive; sample datasets require explicit `{ isSample: true }`.
+- **Zero JS timers:** Refresh is strictly pull-based (`refresh()` invoked by host events or user retry actions) with freshness evaluated via `computeFreshness()` / `formatAge()`.
+- **`stale` preservation:** When a refresh fails after prior data loaded, `DataSourceController` retains the last-known dataset and transitions to `stale` alongside source/age metadata rather than blanking the panel.
 
-### Data-Source Adapter & Selection Bus
-- **Adapter shape:** `{ id, read(), subscribe(listener) => unsubscribe, refresh?(), mutate?(patch, { ifRevision }) }`.
-- **Cross-widget selection/filter bus:** A lightweight pub/sub coordinator (`select`, `inspect`, `filter`, `clear`) scoped per view/artifact so selecting a row in `DataTable`, pinning a sample in `TimeSeriesChart`/`Plot`, or clicking a node in `Flow` notifies linked subscribers deterministically with cycle guards.
+### Cross-Widget Linking (`LinkBus`), View State (`ViewStateStore`) & `NotificationInbox`
+- **Selection & filter bus (`LinkBus` / `createLinkBus(id)`):** Pub/sub coordinator (`publish`, `subscribe`, `select`, `filter`, `focus`, `clear`, `snapshot`) with self-echo and propagation-depth cycle guards. Wired into `DataTableController`, `MasterDetailModel`, and `ArtifactController` so selecting a row, inspecting a chart mark, or clicking a flow node updates linked views deterministically.
+- **View state persistence (`ViewStateStore` / `createViewStateStore(id)`):** Serializable per-artifact/per-view preference helper (`get`, `set`, `patch`, `reset`, `serialize`, `hydrate`) keeping UI preferences separate from underlying datasets.
+- **Notification inbox (`NotificationInboxController` / `NotificationInbox` / `NotificationInboxView`):** Bounded persistent toast/attention history (`push`, `markRead`, `markUnread`, `markAllRead`, `dismiss`, `clear`, `filter`, `unreadCount`, `countsByLevel`) designed for 340–900 px panels.
 
 ---
 

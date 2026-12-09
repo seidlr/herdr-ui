@@ -1,156 +1,137 @@
 # Herdr UI Roadmap
 
-This roadmap captures the prioritized component, visualization, and infrastructure evolution for `herdr-ui`, grounded in the Small Council architecture review of Herdr Desktop's native GPUI widget library and right-panel workflows.
+This roadmap tracks the component, visualization, and infrastructure architecture for `herdr-ui`, grounded in the Small Council architecture review of Herdr Desktop's native GPUI widget library and right-panel workflows.
 
 > **Guiding Thesis:** Do not pile up disconnected generic controls. Turn native GPUI widgets into portable, reusable, **data-connected** components designed for narrow right-side panels (340–900 logical px), native keyboard navigation, light/dark themes, inspectable UI state, and agent read/write interoperability.
 
----
-
-## Cross-Cutting Component Infrastructure
-
-These requirements apply to every new widget and guide incremental upgrades to existing components in `mods/herdr-ui/ui/`.
-
-### 1. Responsive 340–900 Logical px Layouts
-- Design every component for Herdr's right-panel width envelope: **340 px minimum**, **420 px default**, and **900 px+ expanded**.
-- Measure containers in logical pixels (`width / settings().zoom` inside `on_size_change`) rather than physical pixels.
-- Narrow widths (`340–480 px`): single-column stacking, drill-in detail inspection, wrapped filter bars, clamped hover tooltips, and horizontal scrollbars on wide tables.
-- Wide widths (`640–900 px+`): automatic side-by-side split views, multi-column KPI grids, and expanded chart/table chrome.
-
-### 2. Native Keyboard Navigation & Light/Dark `theme()` Fidelity
-- Full keyboard accessibility on every interactive widget: `FocusHandle` tracking, roving `tab_index`, arrow/Home/End/Enter/Space/Escape handling, and accessible labels/roles.
-- Zero hardcoded colors — every surface, border, text tone, chart series, and status cue resolves through `theme()` tokens and adapts automatically to light and dark themes.
-- Pair color semantics with secondary cues (icons, labels, patterns) so status and chart series remain distinguishable without relying on color alone.
-- Zero JS timers (`setTimeout`/`setInterval`); use native GPUI `.spin()`, `.loop()`, `.transition()`, and `cx.sleep()` inside `cx.spawn()`.
-
-### 3. Consistent Async & Data States (Live-First Default)
-- First-class visual and model states across data-driven widgets (`DataTable`, `TimeSeriesChart`, `Plot`, `Sparkline`, `TreeGrid`, `TimelineGantt`, `Artifact`):
-  - `loading` — initial fetch in progress (`Skeleton` / `Spinner`).
-  - `warming-up` — live collector active with insufficient observations yet (honest progress copy instead of fabricated trends).
-  - `empty` — valid empty dataset or filter mismatch (`EmptyState` with recovery action).
-  - `error` — recoverable failure banner (`Alert` with retry callback).
-  - `stale` — last-known data shown alongside source, live/snapshot badge, and last-updated timestamp.
-- **Live-first default:** monitoring and operational widgets must default to live data sources (showing `warming-up` until real samples arrive). Illustrative/sample datasets are strictly opt-in for explicit showcases and demos.
-
-### 4. Reusable Data-Source Adapters & Cross-Widget Linking Bus
-- Define a lightweight, pure-JS data-source adapter interface (`read`, `subscribe`, `refresh`, optional `mutate`) so widgets decouple rendering from storage (local files, Herdr shared state, live samplers, or persisted project records).
-- Introduce a shared **Selection & Filter Bus** (`ui/link-bus.js`) so interacting with one widget (selecting a table row, inspecting/pinning a chart point, clicking a diagram node, or toggling a filter chip) can filter, highlight, or open detail inspection in linked widgets without tight coupling.
-
-### 5. `DataTable` Upgrades
-Extend `DataTableController` (`ui/composites.js` + `ui/model.js`) while preserving backward compatibility:
-- Per-column filtering (text, enum, numeric range) alongside global search and status filter pills.
-- Row grouping with collapsible group headers and column aggregates (`count`, `sum`, `avg`, `min`, `max`).
-- Built-in CSV and JSON export of selected or filtered rows (paired with chart data export helpers).
-
-### 6. Agent Widget API & State Exposure Compatibility
-- Extend Herdr's existing native Widget API protocol (see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#6-agent-widget-api-protocol)) rather than inventing a second protocol:
-  - Stable component and record IDs.
-  - Live `get` reads returning `{ target, revision, state }`.
-  - Optimistic concurrency (`if_revision`), `CONFLICT`, `BUSY`, and `CONTEXT_CHANGED` error codes.
-  - Synchronous action acknowledgements backed by the 16-receipt idempotency cache.
-- Maintain opt-in `scopeUI` / `exposeUI` snapshots under `workbench.ui.<scope>` so native pointer/keyboard interactions remain continuously inspectable without an active API call.
-
-### 7. Persistent View State & Notification Inbox
-- Per-artifact / per-view persistence helper storing user view preferences (active tab, column widths, sort order, hidden series, collapsed groups) separately from underlying document data.
-- Optional persistent notification history and attention inbox layered on top of `ToastCenter` (`ui/toasts.js`) so dismissed warnings, errors, and blocked-agent alerts remain reviewable.
+**Current status:** Phase 1 and all Phase 2 milestones (Cross-Cutting Infrastructure, P0 Interactive Artifacts, P1 Advanced Widgets, P1 Unified Analytical Chart Engine, and P2 Flow/Graph Upgrades) are **Shipped** — **293 named exports** in `mods/herdr-ui/ui/index.js`, **17 CLI registry tiers + 2 aliases** in `bin/herdr-ui.mjs`, and **123/123 unit tests** passing under `node --test`.
 
 ---
 
-## P0 — Declarative Interactive Artifact / Dashboard Composition
+## Cross-Cutting Component Infrastructure — **Shipped**
 
-**Target modules:** `ui/artifact-model.js` (pure JS validator & link-bus resolver), `ui/artifact.js` (GPUI renderer & controller), CLI registry component `artifact`.
-**Specification:** [docs/SCHEMA.md](docs/SCHEMA.md)
+Implemented in `mods/herdr-ui/ui/data-model.js`, `mods/herdr-ui/ui/data.js`, `mods/herdr-ui/ui/model.js`, and `mods/herdr-ui/ui/composites.js`; verified in `mods/herdr-ui/tests/infra.test.mjs` and `mods/herdr-ui/tests/composites.test.mjs`.
 
-Deliver an **allowlisted, portable JSON document format** (zero executable scripts) that lets an agent or mod render rich, reopenable interactive reports and dashboards composed directly from native `herdr-ui` widgets.
+### 1. Responsive 340–900 Logical px Layouts — **Shipped**
+- Every component targets Herdr's right-panel width envelope (**340 px min**, **420 px default**, **900 px+ expanded**) using zoom-safe logical width measurement (`width / settings().zoom` in `on_size_change`).
+- Narrow widths (`340–479 px`) automatically collapse columns, stack `MasterDetail` drill-in panes, compact `TreeGrid`/`TimelineGantt`/`ComparisonMatrix`/`AnalyticalChart`, wrap filter bars, and auto-hide the flow minimap.
 
-- **Allowlisted block types:**
-  - `markdown` and `image`
-  - `metrics` (responsive KPI `StatCard` grids)
-  - `table` (`DataTable`) and `tree_grid` (`TreeGrid`)
-  - `chart` (`TimeSeries`, unified analytical `Plot`, or `Sparkline`)
-  - `comparison` (`ComparisonMatrix`)
-  - `flow` (read-only or interactive diagram)
-  - `checklist` (interactive or read-only task list)
-  - `form` (`StructuredForm`)
-  - `tabs`, `master_detail`, and named responsive `dashboard` layouts
-- **Pure-JS validator (`artifact-model.js`):**
-  - Validates envelope, block schemas, dataset references, link targets, reserved keys, nesting depth, and size bounds.
-  - Produces structured, path-addressed validation errors and warnings.
-  - Provides safe themed fallbacks for unknown future block types when rendering in non-strict mode.
-- **Cross-block linking & Widget API:**
-  - Declarative `links` connecting row selection, chart inspection, and node selection across blocks.
-  - Document- and block-level Widget API targets with `if_revision` conflict detection and `workbench.ui.*` state snapshots.
-- **Verification:** 100% Node unit-test coverage of `artifact-model.js` plus native `herdr-app check` verification.
+### 2. Native Keyboard Navigation & Light/Dark `theme()` Fidelity — **Shipped**
+- Native `FocusHandle` tracking, roving focus, arrow/Home/End/Enter/Space/Escape navigation, and accessible roles across all controllers.
+- Zero hardcoded colors (`theme()` tokens only) paired with icons/labels; zero JS timers (`setTimeout`/`setInterval`).
 
----
+### 3. Consistent Async & Data States (Live-First Default) — **Shipped**
+- Shipped `DATA_STATES` (`loading`, `warming-up`, `ready`, `empty`, `error`, `stale`), `computeFreshness()`, `DataSourceController` / `createDataSource` (live-first `warming-up` default, opt-in `{ isSample: true }`, stale preservation on error), `DataStateView` / `AsyncStateContainer`, and `FreshnessBadge`.
 
-## P1 — High-Priority Advanced Widgets
+### 4. Reusable Data-Source Adapters & Cross-Widget Linking Bus — **Shipped**
+- Shipped pull-based `DataSourceController` and cycle-safe `LinkBus` / `createLinkBus` (`publish`, `subscribe`, `select`, `filter`, `focus`, `clear`, self-echo & propagation-depth guards) wired into `DataTableController`, `MasterDetailModel`, and `ArtifactController`.
 
-Each widget will ship with a pure-JS `*-model.js` (100% unit-testable under `node --test`), a native GPUI controller & `View` wrapper, a showcase section in `mods/herdr-ui/main.js`, and a CLI registry entry in `bin/herdr-ui.mjs`.
+### 5. `DataTable` Upgrades — **Shipped**
+- Backward-compatible upgrades in `mods/herdr-ui/ui/model.js` & `mods/herdr-ui/ui/composites.js`:
+  - Per-column filtering (`setColumnFilter`, `clearColumnFilters`, `matchesColumnFilter`, removable filter chips).
+  - Collapsible row grouping (`setGroupBy`, `toggleGroup`, `groupRows`) and column aggregates (`computeAggregates`: `sum`, `avg`, `min`, `max`, `count`, or custom fn).
+  - RFC-4180 CSV and formatted JSON export (`exportData(format, { scope: "selected" | "filtered" | "all" })`, `exportTableData`).
+  - Optional `linkBus` binding and compact `<=420 px` responsive chrome.
 
-| Widget | Target Files | Capabilities | Primary Herdr Use Cases |
-| --- | --- | --- | --- |
-| **`TreeGrid`** | `ui/tree-grid-model.js`, `ui/tree-grid.js` | Hierarchical expandable/collapsible rows, multiple aligned columns, indentation guides, sort & filter preserving ancestors, keyboard Left/Right expand/collapse & Up/Down navigation | Agent/sub-agent execution trees, test suites, repository trees, nested task hierarchies |
-| **`Gantt / Execution Timeline`** | `ui/timeline-gantt-model.js`, `ui/timeline-gantt.js` | Horizontal time intervals, parallel tracks/lanes, milestone markers, semantic status coloring, zoom/pan, hover & keyboard inspection | Agent runs, council rounds, CI/CD pipeline stages, project schedules |
-| **`StructuredForm`** | `ui/structured-form-model.js`, `ui/structured-form.js` | Schema-driven typed fields built on `ui/forms.js`, sync & async validation, conditional sections (`visible_when`), dirty/draft/review/approved lifecycle, structured JSON submission | Agent clarifications, configuration editors, human-in-the-loop review & approval gates |
-| **`MasterDetail` Inspector** | `ui/master-detail-model.js`, `ui/master-detail.js` | Reusable split/stacked binding between a selectable list/table/tree and a typed detail inspector; automatically switches between side-by-side (`>640 px`) and stacked/drill-in (`340–640 px`) | Pipelines, agent runs, interactive reports, test failures |
-| **`ComparisonMatrix`** | `ui/comparison-matrix-model.js`, `ui/comparison-matrix.js` | Side-by-side alternatives vs. criteria grid with numeric scores, badges/checkmarks, automatic disagreement highlighting, expandable evidence cells, and recommended-option callout | Small Council findings, model benchmarks, architecture trade-off reviews |
+### 6. Agent Widget API & State Exposure Compatibility — **Shipped**
+- Shipped `WidgetApiController` / `createWidgetApi` in `data-model.js` and `ArtifactController.dispatchAction` in `artifact-model.js` implementing Herdr's native Widget API contract ([docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#6-agent-widget-api-protocol)): monotonic `revision`, `if_revision`, `CONFLICT`/`BUSY`/`CONTEXT_CHANGED`/`REVISION_REQUIRED`/`EXPIRED`/`ID_REUSED`/`INVALID_ACTION`/`ASYNC_UNSUPPORTED`, synchronous execution, 16-receipt idempotency cache, and opt-in `scopeUI` under `workbench.ui.<scope>`.
+
+### 7. Persistent View State & Notification Inbox — **Shipped**
+- Shipped `ViewStateStore` / `createViewStateStore` (`get`, `set`, `patch`, `reset`, `serialize`, `hydrate`) and `NotificationInboxController` / `NotificationInbox` / `NotificationInboxView` (bounded history, unread count, level filters, mark-all-read, dismiss).
 
 ---
 
-## P1 — Analytical Visualizations (Single Shared Chart Engine)
+## P0 — Declarative Interactive Artifact / Dashboard Composition — **Shipped**
 
-> **Architectural Rule:** Do **not** build separate chart engines per visualization type. Extend our shared chart geometry/model engine — porting and unifying the gallery's proven `plot-model.js` / `plot.js` foundation (`bar`, `stacked`, `horizontal`, `combo`, `donut`, `scatter`, `heatmap`, `radar`) with `ui/model.js` and `ui/sparkline-model.js`.
+- **Modules:** `mods/herdr-ui/ui/artifact-model.js`, `mods/herdr-ui/ui/artifact.js`
+- **Tests:** `mods/herdr-ui/tests/artifact.test.mjs` (18 tests)
+- **CLI Tier:** `herdr-ui add <mod> artifact`
+- **Specification:** [docs/SCHEMA.md](docs/SCHEMA.md)
 
-All analytical visualizations will share one axis/tick calculator, value formatter (`number`, `percent`, `duration`, custom units), theme palette (`ansi4`, `ansi6`, `ansi2`, `ansi3`, `ansi5`, `ansi1`), hover & keyboard inspection (`←`/`→`/`↑`/`↓`/`Home`/`End`/`Enter`/`Esc`), legend toggling, reference lines/bands, CSV/JSON data export, async state framing, and Agent Widget API conventions.
+Shipped the allowlisted, portable JSON document engine (`ARTIFACT_SCHEMA_VERSION = 1`, zero executable scripts):
+- All 13 allowlisted block types (`markdown`, `image`, `metrics`, `table`, `tree_grid`, `chart`, `comparison`, `flow`, `checklist`, `form`, `tabs`, `master_detail`, `dashboard`) wired via `DEFAULT_BLOCK_RENDERERS`, `ArtifactHost`, and `ArtifactView`.
+- Pure-JS validator (`validateArtifact` / `validateArtifactDocument` / `parseArtifact`) with prototype-pollution / script / path-traversal guards, structured JSON pointer errors, and safe unknown-block fallback cards (`renderUnknownBlockFallback`).
+- Cycle-safe cross-block selection/filter bus, responsive 340–900+ px layout resolution, async `DataStateView` integration, and Widget API `dispatchAction` with `if_revision` + 16-receipt cache.
 
-| Visualization | Engine Status | Primary Herdr Use Cases |
+---
+
+## P1 — High-Priority Advanced Widgets — **Shipped**
+
+Every widget ships with a pure-JS `*-model.js` (100% unit-testable in Node), a native GPUI controller & `View` wrapper, a showcase demo in `mods/herdr-ui/main.js`, and a CLI registry tier in `bin/herdr-ui.mjs`:
+
+| Widget | Status | Modules | Tests | CLI Tier |
+| --- | --- | --- | --- | --- |
+| **`TreeGrid`** | **Shipped** | `mods/herdr-ui/ui/tree-grid-model.js`, `tree-grid.js` | `tests/widgets-a.test.mjs` | `tree-grid` |
+| **`Gantt / Execution Timeline`** | **Shipped** | `mods/herdr-ui/ui/timeline-gantt-model.js`, `timeline-gantt.js` | `tests/widgets-a.test.mjs` | `gantt` (`timeline-gantt`) |
+| **`StructuredForm`** | **Shipped** | `mods/herdr-ui/ui/structured-form-model.js`, `structured-form.js` | `tests/widgets-a.test.mjs` | `structured-form` |
+| **`MasterDetail` Inspector** | **Shipped** | `mods/herdr-ui/ui/master-detail-model.js`, `master-detail.js` | `tests/widgets-b.test.mjs` | `master-detail` |
+| **`ComparisonMatrix`** | **Shipped** | `mods/herdr-ui/ui/comparison-matrix-model.js`, `comparison-matrix.js` | `tests/widgets-b.test.mjs` | `comparison` (`comparison-matrix`) |
+
+---
+
+## P1 — Analytical Visualizations (Single Shared Chart Engine) — **Shipped**
+
+- **Modules:** `mods/herdr-ui/ui/charts-model.js`, `mods/herdr-ui/ui/charts.js`
+- **Tests:** `mods/herdr-ui/tests/charts.test.mjs` (18 tests)
+- **CLI Tier:** `herdr-ui add <mod> charts`
+
+Shipped one unified chart engine (`ChartController`, `ChartModelController`, `AnalyticalChart`, `renderAnalyticalChart`) sharing linear scale/nice-tick math, value formatting (`number`, `percent`, `duration`, `compact`, `currency`, `bytes`), semantic `theme()` series palettes, legend toggling, hover & keyboard mark inspection, responsive 340–900 px layout, and RFC-4180 CSV/JSON export (`exportChartData`):
+
+| Visualization | Status | Geometry Helper |
 | --- | --- | --- |
-| **Grouped & stacked bar chart** (incl. signed stacks & horizontal ranking) | Port & unify from gallery `plot-model.js` / `plot.js` | Agent/model comparisons, pipeline results, signed capacity deltas |
-| **Heatmap** | Port & unify from gallery `plot-model.js` / `plot.js` | Test failure matrices, activity density, latency/performance hotspots |
-| **Scatter / bubble plot** | Port & unify from gallery `plot-model.js` / `plot.js` | Cost vs. quality, latency vs. throughput, duration vs. memory |
-| **Histogram** | Extend shared engine (binning model + bar geometry) | Response-time distributions, agent step durations |
-| **Waterfall chart** | Extend shared engine (cumulative bridge geometry) | Token/cost breakdowns, latency stage contributions |
-| **Treemap** | Extend shared engine (squarified layout geometry) | Repository size, code distribution, disk utilization |
-| **Full-size box plot** | Promote `sparkline-model.js` quantile/IQR math to full-axis `PlotController` | Benchmark distributions, p25/median/p75 & outlier comparisons |
-
-Existing gallery patterns (`combo` bar+line, `donut`, `radar`) will also be preserved in the unified `ui/plot-model.js` + `ui/plot.js` module.
-
----
-
-## P2 — Flow / Graph Widget Upgrades
-
-**Target modules:** `ui/flow-model.js`, `ui/flow.js`, CLI registry component `flow`.
-
-Port and enhance the gallery's interactive flow editor (`flow-model.js` / `flow.js`) into `herdr-ui`, keeping graph **visualization strictly decoupled from workflow execution**:
-
-- **Automatic hierarchical & layered layout:** Sugiyama-style layered and tree auto-layout algorithms in pure JS (`flow-model.js`) so agent-generated graphs render cleanly without hand-authored coordinates.
-- **Collapsible groups & nested subgraphs:** group nodes into collapsible containers with summarized edges when collapsed.
-- **Read-only graph mode:** hide edit chrome (add/delete/connect/label inputs) while retaining pan, zoom, fit, search, hover, and node selection — ideal for embedded Interactive Artifacts.
-- **Multi-node selection & node resizing:** marquee/shift selection, batch movement, and per-node width/height beyond the gallery's fixed `180×86` size.
-- **Search & focus-on-node:** keyboard search bar that pans/zooms the viewport to matching nodes.
-- **Portable JSON graph import/export:** versioned schema validation aligned with `docs/SCHEMA.md` `flow` blocks.
-- **Dependency & critical-path highlighting:** highlight upstream/downstream dependencies and longest/critical execution paths on selection.
+| **Grouped & stacked bar** (incl. signed stacks & horizontal) | **Shipped** | `computeBarGeometry` |
+| **Heatmap** (record & 2D matrix) | **Shipped** | `computeHeatmapGeometry` |
+| **Scatter / bubble plot** (with OLS trend & R²) | **Shipped** | `computeScatterGeometry` |
+| **Histogram** (Freedman-Diaconis / Sturges / custom bins) | **Shipped** | `computeHistogramBins` |
+| **Waterfall chart** (deltas, subtotals, cumulative bridges) | **Shipped** | `computeWaterfallGeometry` |
+| **Treemap** (squarified & slice-and-dice hierarchical/flat) | **Shipped** | `computeTreemapGeometry` |
+| **Full-size box plot** (Tukey IQR whiskers & outliers) | **Shipped** | `computeBoxPlotStats`, `computeBoxPlotGeometry` |
+| **Multi-series line & area** | **Shipped** | `computeLineAreaGeometry` |
 
 ---
 
-## Recommended Delivery Sequence
+## P2 — Flow / Graph Widget Upgrades — **Shipped**
 
-Aligned with the Small Council implementation sequence:
+- **Modules:** `mods/herdr-ui/ui/flow-model.js`, `mods/herdr-ui/ui/flow.js`
+- **Tests:** `mods/herdr-ui/tests/flow.test.mjs` (18 tests)
+- **CLI Tier:** `herdr-ui add <mod> flow`
 
-| Phase | Milestone | Primary Value |
+Shipped `FlowController` (pure model) and `FlowGraphController` / `FlowGraph` (native GPUI), strictly decoupling visualization from execution:
+- Automatic Sugiyama-style hierarchical & layered layout (`computeAutoLayout`, `LR`/`TB`, cycle-safe barycenter ordering).
+- Collapsible groups & nested subgraphs (`toggleGroup`, `expandGroup`, `collapseGroup`, `computeVisibleGraph` with summarized proxy edges).
+- Read-only graph mode (`readOnly: true` / `mode: "readonly"`) ideal for embedded Interactive Artifacts.
+- Multi-node selection (`selectNode`, `selectNodes`, `selectInRect`, Shift+marquee drag) and clamped node resizing (`resizeNode`).
+- Search & focus-on-node (`searchNodes`, `focusNode`, auto-expanding collapsed ancestor groups).
+- Portable JSON graph import/export (`exportGraphJson`, `importGraphJson`, `validateGraphJson`).
+- Upstream/downstream dependency & critical-path highlighting (`computeDependencies`, `computeCriticalPath`).
+
+---
+
+## Delivery Summary
+
+| Phase | Deliverable | Status |
 | --- | --- | --- |
-| **Phase 1 (Complete)** | Standalone `herdr-ui` repo, CLI (`list`/`init`/`add`/`diff`/`update`), companion `herdr-ui-toast`, core/forms/composites/sparklines, architecture & schema specs | Portable, zero-dependency native GPUI library ready for any mod |
-| **Phase 2A (P0)** | `ui/artifact-model.js` + `ui/artifact.js` + cross-widget `link-bus.js` + async state primitives | Agents produce reopenable interactive reports & dashboards beside the conversation |
-| **Phase 2B (Infra)** | Live-first monitoring defaults, `DataTable` column filters / grouping / CSV-JSON export, persistent view state | Upgrades every existing table, chart, and Mission Control view |
-| **Phase 2C (P1 Widgets)** | `TreeGrid`, `Gantt / Execution Timeline`, `StructuredForm`, `MasterDetail`, `ComparisonMatrix` | Unlocks agent hierarchy inspection, council comparisons, and human approval flows |
-| **Phase 2D (P1 Charts)** | Unified `ui/plot-model.js` + `ui/plot.js` covering bar, stacked, heatmap, scatter, histogram, waterfall, treemap, full-size box plot | Full analytical visualization suite on a single chart engine |
-| **Phase 2E (P2 Graph)** | `ui/flow-model.js` + `ui/flow.js` with auto-layout, read-only mode, collapsible subgraphs, search, and critical-path highlighting | Architecture diagrams, task dependencies, and agent workflow graphs |
+| **Phase 1** | Standalone `herdr-ui` repo, zero-dep CLI (`list`/`init`/`add`/`diff`/`update`/`skill`), companion `herdr-ui-toast`, core/forms/composites/sparklines, agent skill, agent-first GitHub Pages pipeline, architecture & schema specs | **Shipped** |
+| **Phase 2A (P0)** | `ui/artifact-model.js` + `ui/artifact.js` declarative Interactive Artifacts (13 allowlisted block types, safe fallbacks, link bus, Widget API) | **Shipped** |
+| **Phase 2B (Infra)** | `ui/data-model.js` + `ui/data.js` (`DataSourceController`, `LinkBus`, `WidgetApiController`, `ViewStateStore`, `NotificationInbox`, `DataStateView`) + `DataTable` column filters, grouping, aggregates & CSV/JSON export | **Shipped** |
+| **Phase 2C (P1 Widgets)** | `TreeGrid`, `TimelineGantt`, `StructuredForm`, `MasterDetail`, `ComparisonMatrix` | **Shipped** |
+| **Phase 2D (P1 Charts)** | Unified `ui/charts-model.js` + `ui/charts.js` analytical chart engine (9 chart types + CSV/JSON export) | **Shipped** |
+| **Phase 2E (P2 Graph)** | `ui/flow-model.js` + `ui/flow.js` with auto-layout, collapsible subgraphs, read-only mode, search/focus, multi-select/resize & critical-path highlighting | **Shipped** |
+
+---
+
+## Next
+
+1. **Live Herdr Desktop showcase capture:** Record a light/dark walkthrough video and screenshots across all 6 tabs of `mods/herdr-ui` and replace the placeholder in `README.md`.
+2. **Public release & GitHub Pages activation:** Flip `seidlr/herdr-ui` from private to public and enable GitHub Pages (GitHub Actions source) so `.github/workflows/pages.yml` deploys `index.html`, `llms.txt`, `llms-full.txt`, `catalog.json`, `SKILL.md`, and raw Markdown endpoints.
+3. **npm publish (`herdr-ui`):** Publish `herdr-ui` so `npx herdr-ui init|add|skill` runs globally with zero cloning.
+4. **Right-panel host integrations:** Wire `ArtifactHost`, `TreeGrid`, `TimelineGantt`, `ComparisonMatrix`, and live-first `DataSourceController` directly into Mission Control, Council Results, Project Workspace, System, and GitLab right-panel mods.
 
 ---
 
 ## Related Documentation
 
-- [README.md](README.md) — Quickstart, CLI reference, and current component catalog
-- [RECIPE.md](RECIPE.md) — Copy-paste recipes for every component tier
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — Sandbox rules, `theme()` contract, responsive 340–900 px rules, `scopeUI`, and Widget API protocol
-- [docs/SCHEMA.md](docs/SCHEMA.md) — Phase 2 P0 Declarative Interactive Artifact / Dashboard JSON specification
+- [README.md](README.md) — Quickstart, CLI reference, Agent Skill install, and full 293-export catalog
+- [RECIPE.md](RECIPE.md) — Copy-paste recipes for every component tier (Tiers 1–12)
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — Sandbox rules, `theme()` contract, responsive 340–900 px rules, `scopeUI`, data/link/Widget API infrastructure
+- [docs/SCHEMA.md](docs/SCHEMA.md) — Declarative Interactive Artifact / Dashboard JSON specification (`schema_version: 1`)

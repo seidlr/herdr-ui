@@ -33,7 +33,10 @@ npx herdr-ui list
 npx herdr-ui init my-mod
 
 # 2. Add only the tiers you need (dependencies + SVG icons + ui/index.js updated automatically)
-npx herdr-ui add my-mod forms sparkline table chart tabs command-palette toasts
+npx herdr-ui add my-mod data forms sparkline table chart tabs command-palette tree-grid gantt structured-form master-detail comparison charts flow artifact toasts
+
+# Or install every component tier and all 27 icons in one command
+npx herdr-ui add my-mod all
 
 # 3. Inspect local modifications vs upstream registry
 npx herdr-ui diff my-mod
@@ -46,14 +49,23 @@ npx herdr-ui update my-mod
 
 | Tier | Dependencies | Key Exports |
 | --- | --- | --- |
-| `core` | — | `configureUI`, `uiConfig`, `iconPath`, `UIHost`, `scopeUI`, `text`, `Icon`, `Button`, `IconButton`, `Badge`, `Tag`, `StatusPill`, `Card`, `Section`, `Divider`, `Alert`, `EmptyState`, `Spinner`, `Skeleton`, `ProgressBar`, `StatCard`, `KeyValue`, `CodeBlock`, `CopyButton`, `Kbd`, `Breadcrumb`, `Steps` (+ 21 base SVG icons) |
-| `forms` | `core` | `FormField`, `StyledInput`, `StyledTextarea`, `StyledCheckbox`, `StyledSwitch`, `StyledRadioGroup`, `SegmentedControl`, `SelectController`, `ComboboxController`, `DropdownMenuController`, `FilterBarController`, `openConfirmDialog`, `openDrawer` |
-| `sparkline` | `core` | `SparklineController`, `Sparkline` (10 chart types: `line`, `area`, `column`, `bar`, `winLoss`, `stackedColumn`, `bullet`, `pie`, `donut`, `boxPlot`) |
+| `core` | — | `configureUI`, `uiConfig`, `iconPath`, `UIHost`, `scopeUI`, `UI_STATE_PREFIX`, `plainState`, `nextSnapshot`, `text`, `Icon`, `Button`, `IconButton`, `Badge`, `Tag`, `StatusPill`, `Card`, `Section`, `Divider`, `Alert`, `EmptyState`, `Spinner`, `Skeleton`, `ProgressBar`, `StatCard`, `KeyValue`, `CodeBlock`, `CopyButton`, `Kbd`, `Breadcrumb`, `Steps` (+ 21 base SVG icons) |
+| `data` | `core` | `DataStateView`, `AsyncStateContainer`, `FreshnessBadge`, `NotificationInbox`, `NotificationInboxView`, `NotificationInboxController`, `DataSourceController`, `LinkBus`, `WidgetApiController`, `ViewStateStore`, `computeFreshness`, `createDataEnvelope` |
+| `forms` | `core` | `FormField`, `StyledInput`, `StyledTextarea`, `StyledCheckbox`, `StyledSwitch`, `StyledRadioGroup`, `SegmentedControl`, `SelectController`, `ComboboxController`, `DropdownMenuController`, `FilterBarController`, `openConfirmDialog`, `openDrawer`, `validateField` |
+| `sparkline` | `core` | `SparklineController`, `Sparkline`, `SPARKLINE_TYPES`, `sparklineModel` (10 chart types: `line`, `area`, `column`, `bar`, `winLoss`, `stackedColumn`, `bullet`, `pie`, `donut`, `boxPlot`) |
 | `toasts` | `core` | `ToastCenter`, `createToastTransport` (alias: `createWorkbenchToastTransport`) |
-| `table` | `core`, `sparkline` | `DataTableController`, `DataTable` (search, status filter pills, sort, pagination, expandable rows, inline sparklines) |
+| `table` | `core`, `sparkline` | `DataTableController`, `DataTable` (search, column filters, status pills, grouping, aggregates, CSV/JSON export, sort, pagination, expandable rows, inline sparklines) |
 | `chart` | `core`, `sparkline` | `TimeSeriesController`, `TimeSeriesChart` (auto-domain via `domain: null`, time ranges, hover/keyboard inspection, drag-to-zoom) |
 | `tabs` | `core`, `sparkline` | `TabStripController`, `TabStrip` (pill & underline variants, keyboard navigation) |
 | `command-palette` | `core`, `sparkline` | `CommandPaletteController`, `CommandPalette` (grouped searchable actions, keyboard nav, lazy closed render) |
+| `tree-grid` | `core` | `TreeGridController`, `TreeGrid`, `TreeGridModel` (hierarchical rows, expand/collapse, search, sort, keyboard nav) |
+| `gantt` (`timeline-gantt`) | `core` | `TimelineGanttController`, `TimelineGantt`, `TimelineGanttModel`, `computeTimelineBarGeometry` (parallel bars, milestones, zoom/pan, inspector) |
+| `structured-form` | `core`, `forms` | `StructuredFormController`, `StructuredForm`, `StructuredFormModel` (schema-driven fields, `visible_when`, validation, diff, draft/review/submit workflow) |
+| `master-detail` | `core` | `MasterDetailController`, `MasterDetail`, `MasterDetailModel` (responsive split-pane >640px / stacked ≤640px inspector, 7 typed detail fields) |
+| `comparison` (`comparison-matrix`) | `core` | `ComparisonMatrixController`, `ComparisonMatrix`, `ComparisonMatrixModel` (weighted criteria scoring, disagreement highlights, evidence, recommendation) |
+| `charts` | `core` | `ChartController`, `ChartModelController`, `AnalyticalChart`, `renderAnalyticalChart`, `CHART_TYPES`, `computeBarGeometry`, `exportChartData` (9 analytical chart types: `bar`, `heatmap`, `scatter`, `histogram`, `waterfall`, `treemap`, `boxplot`, `line`, `area`) |
+| `flow` | `core` | `FlowGraphController`, `FlowGraph`, `FlowController`, `flowClamp`, `computeAutoLayout`, `computeCriticalPath`, `sampleFlow` (DAG canvas, LR/TB auto-layout, collapsible groups, read-only mode, search/focus, JSON import/export) |
+| `artifact` | `core`, `data`, `forms`, `sparkline`, `table`, `chart`, `tabs`, `tree-grid`, `structured-form`, `master-detail`, `comparison`, `charts`, `flow` | `ArtifactHost`, `ArtifactView`, `ArtifactController`, `DEFAULT_BLOCK_RENDERERS`, `validateArtifact`, `parseArtifact` (13 allowlisted JSON block types, safe fallbacks, link bus, Widget API actions) |
 | `all` | all tiers | Installs all tiers and all 27 bundled SVG icons |
 
 ### Companion Toast Renderer (`mods/herdr-ui-toast/`)

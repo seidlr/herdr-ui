@@ -45,7 +45,20 @@ import {
   CommandPaletteController,
   SparklineController,
   ToastCenter,
-  createWorkbenchToastTransport,
+  createToastTransport,
+  DataStateView,
+  FreshnessBadge,
+  NotificationInbox,
+  NotificationInboxController,
+  TreeGridController,
+  TimelineGanttController,
+  StructuredFormController,
+  MasterDetailController,
+  ComparisonMatrixController,
+  ChartController,
+  FlowGraphController,
+  sampleFlow,
+  ArtifactHost,
 } from "./ui/index.js";
 
 const DEFAULT_TAGS = [
@@ -200,6 +213,352 @@ function makeThroughputSeries() {
   }));
 }
 
+function makeShowcaseTreeNodes() {
+  return [
+    {
+      id: "release-train",
+      cells: { name: "Release Train v2.0", status: "running", duration: 185, owner: "platform" },
+      expanded: true,
+      children: [
+        {
+          id: "build-stage",
+          cells: { name: "Build & Package", status: "done", duration: 64, owner: "ci-bot" },
+          expanded: true,
+          children: [
+            { id: "ui-bundle", cells: { name: "GPUI Registry Check", status: "done", duration: 22, owner: "packager" } },
+            { id: "unit-suite", cells: { name: "Pure Model Tests", status: "done", duration: 42, owner: "verifier" } },
+          ],
+        },
+        {
+          id: "rollout-stage",
+          cells: { name: "Canary Rollout", status: "working", duration: 121, owner: "sre" },
+          children: [
+            { id: "eu-canary", cells: { name: "eu-central-1", status: "done", duration: 54, owner: "sre" } },
+            { id: "us-canary", cells: { name: "us-east-1", status: "warning", duration: 67, owner: "sre" } },
+          ],
+        },
+      ],
+    },
+    {
+      id: "post-check",
+      cells: { name: "SLO Verification Gate", status: "queued", duration: 15, owner: "ops" },
+    },
+  ];
+}
+
+function makeShowcaseGanttData() {
+  return {
+    tracks: [
+      { id: "build", label: "Build" },
+      { id: "verify", label: "Verify" },
+      { id: "deploy", label: "Deploy" },
+    ],
+    items: [
+      { id: "compile", laneId: "build", label: "Compile", status: "done", start: 0, end: 28_000 },
+      { id: "bundle", laneId: "build", label: "Bundle", status: "done", start: 28_000, end: 46_000 },
+      { id: "unit", laneId: "verify", label: "Unit Tests", status: "done", start: 24_000, end: 56_000 },
+      { id: "smoke", laneId: "verify", label: "CLI Smoke", status: "warning", start: 56_000, end: 82_000 },
+      { id: "canary", laneId: "deploy", label: "Canary", status: "running", start: 82_000, end: 112_000 },
+    ],
+    milestones: [
+      { id: "ms-freeze", laneId: "build", label: "Freeze", status: "done", at: 46_000 },
+      { id: "ms-ship", label: "Promote", status: "queued", at: 115_000 },
+    ],
+  };
+}
+
+function makeShowcaseStructuredFormSchema() {
+  return {
+    id: "showcase-deploy-form",
+    title: "Release Policy",
+    subtitle: "Schema-driven fields with conditional production gate & diff tracking",
+    sections: [
+      {
+        id: "general",
+        title: "General",
+        fields: [
+          {
+            id: "service_name",
+            type: "text",
+            label: "Service Name",
+            defaultValue: "edge-gateway",
+            rules: { required: true, minLength: 3, pattern: "^[a-z0-9-]+$" },
+          },
+          {
+            id: "env",
+            type: "select",
+            label: "Environment",
+            defaultValue: "staging",
+            options: [
+              { value: "dev", label: "Development" },
+              { value: "staging", label: "Staging" },
+              { value: "prod", label: "Production" },
+            ],
+          },
+          {
+            id: "replicas",
+            type: "number",
+            label: "Replicas",
+            defaultValue: 4,
+            rules: { min: 1, max: 32 },
+          },
+          {
+            id: "canary_enabled",
+            type: "boolean",
+            label: "Enable Canary Analysis",
+            defaultValue: true,
+          },
+        ],
+      },
+      {
+        id: "prod_gate",
+        title: "Production Approval",
+        visible_when: { field: "env", op: "eq", value: "prod" },
+        fields: [
+          {
+            id: "change_ticket",
+            type: "text",
+            label: "Change Ticket",
+            placeholder: "CHG-2048",
+            rules: { required: true, pattern: "^CHG-[0-9]+$" },
+          },
+        ],
+      },
+    ],
+  };
+}
+
+function makeShowcaseMasterDetailData() {
+  return {
+    records: [
+      {
+        id: "svc-gateway",
+        title: "Edge Gateway",
+        subtitle: "eu-central-1 · v2.14.3",
+        status: "healthy",
+        latency_ms: 18,
+        latency_delta: "-12%",
+        config: { tls: "1.3", poolSize: 64, rateLimit: "5k/s" },
+        snippet: 'export const gateway = { tls: "1.3", timeoutMs: 2500 };',
+        checks: [
+          { label: "TLS Handshake", badge: "OK", tone: "success" },
+          { label: "Health Probe", detail: "/healthz 200", badge: "OK", tone: "success" },
+        ],
+      },
+      {
+        id: "svc-indexer",
+        title: "Search Indexer",
+        subtitle: "us-east-1 · v1.9.0",
+        status: "warning",
+        latency_ms: 142,
+        latency_delta: "+34%",
+        config: { shards: 12, compaction: "active", queueDepth: 310 },
+        snippet: "export const indexer = { maxBatch: 500, flushMs: 1200 };",
+        checks: [
+          { label: "Segment Merge", detail: "High IO wait", badge: "WARN", tone: "warning" },
+          { label: "Replica Sync", badge: "OK", tone: "success" },
+        ],
+      },
+      {
+        id: "svc-auth",
+        title: "Session Auth",
+        subtitle: "us-west-2 · v4.0.2",
+        status: "healthy",
+        latency_ms: 12,
+        latency_delta: "-4%",
+        config: { issuer: "herdr-idp", tokenTtl: "15m", rotation: "enabled" },
+        snippet: 'export const auth = { alg: "EdDSA", ttlSeconds: 900 };',
+        checks: [{ label: "JWKS Keyring", badge: "OK", tone: "success" }],
+      },
+    ],
+    detailFields: [
+      { key: "status", label: "Health", type: "badge" },
+      { key: "latency_ms", label: "p95 Latency", type: "metric", unit: " ms", comparison_key: "latency_delta", tone: "info" },
+      { key: "config", label: "Runtime Config", type: "kv" },
+      { key: "snippet", label: "Configuration", type: "code", language: "javascript" },
+      { key: "checks", label: "Checks", type: "list" },
+    ],
+  };
+}
+
+function makeShowcaseComparisonData() {
+  return {
+    options: [
+      { id: "native", label: "Native GPUI", subtitle: "Direct gpui-kit" },
+      { id: "webview", label: "Webview Bridge", subtitle: "Embedded HTML" },
+      { id: "tui", label: "Terminal TUI", subtitle: "ANSI grid" },
+    ],
+    criteria: [
+      { id: "perf", label: "Frame Latency", weight: 3, maxScore: 100 },
+      { id: "sandbox", label: "Sandbox Isolation", weight: 2, maxScore: 100 },
+      { id: "theme", label: "Theme Parity", weight: 2, maxScore: 100 },
+      { id: "deps", label: "Zero Runtime Deps", weight: 1, maxScore: 100 },
+    ],
+    cells: [
+      { option_id: "native", criterion_id: "perf", type: "score", value: 96, max: 100, evidence: "Sub-millisecond native GPUI layout" },
+      { option_id: "webview", criterion_id: "perf", type: "score", value: 58, max: 100, evidence: "IPC serialization + DOM reflow overhead" },
+      { option_id: "tui", criterion_id: "perf", type: "score", value: 88, max: 100, evidence: "Fast cell diffing, limited graphics" },
+      { option_id: "native", criterion_id: "sandbox", type: "score", value: 94, max: 100, evidence: "Strict per-mod import sandbox" },
+      { option_id: "webview", criterion_id: "sandbox", type: "score", value: 70, max: 100, evidence: "Browser origin surface" },
+      { option_id: "tui", criterion_id: "sandbox", type: "score", value: 80, max: 100, evidence: "Terminal escape constraints" },
+      { option_id: "native", criterion_id: "theme", type: "score", value: 98, max: 100, evidence: "Direct Herdr theme() tokens" },
+      { option_id: "webview", criterion_id: "theme", type: "score", value: 64, max: 100, evidence: "Manual CSS token mirroring" },
+      { option_id: "tui", criterion_id: "theme", type: "score", value: 74, max: 100, evidence: "16 ANSI slots only" },
+      { option_id: "native", criterion_id: "deps", type: "score", value: 100, max: 100, evidence: "Pure ESM modules" },
+      { option_id: "webview", criterion_id: "deps", type: "score", value: 40, max: 100, evidence: "Bundler + runtime stack" },
+      { option_id: "tui", criterion_id: "deps", type: "score", value: 85, max: 100, evidence: "Minimal terminal helpers" },
+    ],
+    recommendedId: "native",
+    recommendedRationale: "Native GPUI leads on latency, theme parity, and zero runtime dependencies.",
+  };
+}
+
+function makeAnalyticalChartConfig(chartType) {
+  if (chartType === "heatmap") {
+    return {
+      id: "showcase-analytical-chart",
+      type: "heatmap",
+      title: "AnalyticalChart — Latency Heatmap",
+      subtitle: "Single shared chart engine (bar · heatmap · scatter · waterfall · treemap · boxplot)",
+      data: [
+        { x: "00:00", y: "eu-west", value: 18 },
+        { x: "06:00", y: "eu-west", value: 24 },
+        { x: "12:00", y: "eu-west", value: 42 },
+        { x: "18:00", y: "eu-west", value: 36 },
+        { x: "00:00", y: "us-east", value: 22 },
+        { x: "06:00", y: "us-east", value: 31 },
+        { x: "12:00", y: "us-east", value: 68 },
+        { x: "18:00", y: "us-east", value: 54 },
+      ],
+      valueFormat: "number",
+      unit: " ms",
+    };
+  }
+  if (chartType === "scatter") {
+    return {
+      id: "showcase-analytical-chart",
+      type: "scatter",
+      title: "AnalyticalChart — Throughput vs Latency Scatter",
+      subtitle: "Bubble sizing + OLS trendline on the shared chart engine",
+      data: [
+        { x: 120, y: 18, r: 6, label: "Auth", group: "core" },
+        { x: 260, y: 24, r: 9, label: "Gateway", group: "core" },
+        { x: 420, y: 39, r: 11, label: "Billing", group: "core" },
+        { x: 580, y: 74, r: 14, label: "Indexer", group: "search" },
+        { x: 690, y: 92, r: 12, label: "Analytics", group: "search" },
+      ],
+      showTrendline: true,
+    };
+  }
+  if (chartType === "waterfall") {
+    return {
+      id: "showcase-analytical-chart",
+      type: "waterfall",
+      title: "AnalyticalChart — p95 Budget Waterfall",
+      subtitle: "Cumulative latency delta breakdown with running totals",
+      data: [
+        { label: "Baseline", value: 42, role: "total" },
+        { label: "TLS 1.3", value: -8 },
+        { label: "Cache Hit", value: -14 },
+        { label: "Geo Hop", value: 11 },
+        { label: "Final p95", value: 31, role: "total" },
+      ],
+      unit: " ms",
+    };
+  }
+  if (chartType === "treemap") {
+    return {
+      id: "showcase-analytical-chart",
+      type: "treemap",
+      title: "AnalyticalChart — Compute Cost Treemap",
+      subtitle: "Squarified proportional tiles using semantic theme() tokens",
+      data: [
+        { id: "compute", label: "API Nodes", value: 48 },
+        { id: "search", label: "Search Index", value: 26 },
+        { id: "storage", label: "Object Store", value: 14 },
+        { id: "network", label: "Egress", value: 12 },
+      ],
+      valueFormat: "percent",
+    };
+  }
+  if (chartType === "boxplot") {
+    return {
+      id: "showcase-analytical-chart",
+      type: "boxplot",
+      title: "AnalyticalChart — Regional Latency Box Plot",
+      subtitle: "Tukey IQR whiskers, medians & outlier detection",
+      data: [
+        { label: "eu-central", values: [12, 15, 17, 18, 20, 22, 24, 41] },
+        { label: "us-east", values: [20, 26, 30, 34, 38, 44, 52, 78] },
+        { label: "ap-south", values: [18, 21, 25, 29, 31, 35, 39] },
+      ],
+      unit: " ms",
+    };
+  }
+  return {
+    id: "showcase-analytical-chart",
+    type: "bar",
+    title: "AnalyticalChart — Regional Requests (Grouped Bar)",
+    subtitle: "Switch chart types above to explore all unified analytical visualizations",
+    data: [
+      { label: "eu-central", reads: 420, writes: 140 },
+      { label: "us-east", reads: 580, writes: 210 },
+      { label: "us-west", reads: 310, writes: 115 },
+      { label: "ap-south", reads: 240, writes: 85 },
+    ],
+    series: [
+      { id: "reads", name: "Reads", color: "ansi4" },
+      { id: "writes", name: "Writes", color: "ansi2" },
+    ],
+    unit: " req/s",
+  };
+}
+
+function makeShowcaseArtifactDocument() {
+  return {
+    schema_version: 1,
+    id: "showcase-release-brief",
+    kind: "dashboard",
+    title: "Release Readiness Artifact",
+    subtitle: "Allowlisted declarative JSON composition — zero arbitrary scripts",
+    blocks: [
+      {
+        id: "kpis",
+        type: "metrics",
+        title: "Key Signals",
+        items: [
+          { id: "pass-rate", label: "Test Pass Rate", value: "100%", tone: "success", comparison: "+2.4%" },
+          { id: "p95", label: "p95 Latency", value: "24ms", tone: "info", comparison: "-11%" },
+          { id: "open-risks", label: "Open Risks", value: "1", tone: "warning" },
+        ],
+      },
+      {
+        id: "summary",
+        type: "markdown",
+        title: "Executive Summary",
+        content:
+          "All **Phase 2** native GPUI modules passed static checks and unit tests. Click any service row below to test declarative **cross-block selection**.",
+      },
+      {
+        id: "checklist",
+        type: "checklist",
+        title: "Launch Checklist",
+        items: [
+          { id: "c1", label: "Zero cross-mod ../ imports verified", checked: true },
+          { id: "c2", label: "Light & dark theme() tokens audited", checked: true },
+          { id: "c3", label: "Sign off canary traffic promotion", checked: false },
+        ],
+      },
+      {
+        id: "future-block",
+        type: "custom_unregistered_block",
+        title: "Future Block Preview",
+        payload: { note: "Safely downgraded to an inspectable fallback card" },
+      },
+    ],
+  };
+}
+
 export default class HerdrUIShowcase extends View {
   init(props, cx) {
     this.ui = new UIHost();
@@ -236,13 +595,39 @@ export default class HerdrUIShowcase extends View {
     this.viewMode = "grid";
 
     // Toast center
-    this.toasts = new ToastCenter("herdr-ui-showcase", createWorkbenchToastTransport());
+    this.toasts = new ToastCenter("herdr-ui-showcase", createToastTransport());
     this.toastCount = 0;
 
+    // Async state & notification inbox demos (Phase 2 cross-cutting infra)
+    this.asyncDemoStatus = "ready";
+    this.inboxCtrl = new NotificationInboxController({ maxItems: 20 });
+    this.inboxCtrl.push({
+      id: "n-1",
+      title: "Registry sync complete",
+      body: "All Phase 2 components indexed with zero ../ imports.",
+      level: "success",
+      source: "herdr-ui",
+    });
+    this.inboxCtrl.push({
+      id: "n-2",
+      title: "Canary p95 elevated in us-east-1",
+      body: "Search Indexer segment compaction increased tail latency to 142ms.",
+      level: "warning",
+      source: "telemetry",
+    });
+    this.inboxCtrl.push({
+      id: "n-3",
+      title: "Schema validator ready",
+      body: "Allowlisted 13 artifact block types active.",
+      level: "info",
+      source: "artifact",
+    });
+    this.inboxLevel = "all";
+    this.inboxUnreadOnly = false;
+
     // Tab strip
-    const initialTab = ["primitives", "forms", "data", "quickstart"].includes(props?.tab)
-      ? props.tab
-      : "primitives";
+    const validTabs = ["primitives", "forms", "data", "widgets", "flow", "quickstart"];
+    const initialTab = validTabs.includes(props?.tab) ? props.tab : "primitives";
     this.tabs = this.ui.use(
       new TabStripController(),
       {
@@ -254,6 +639,8 @@ export default class HerdrUIShowcase extends View {
           { id: "primitives", label: "Primitives", icon: "layers" },
           { id: "forms", label: "Forms & Overlays", icon: "edit" },
           { id: "data", label: "Data & Charts", icon: "activity" },
+          { id: "widgets", label: "P1 Widgets", icon: "inspect" },
+          { id: "flow", label: "Flow & Artifacts", icon: "branch" },
           { id: "quickstart", label: "Quick Start", icon: "check" },
         ],
         onChange: (nextTab, cx) => {
@@ -335,7 +722,7 @@ export default class HerdrUIShowcase extends View {
             return;
           }
           if (key === "inspect") {
-            cx.write_to_clipboard("node ~/.config/herdr-app/mods/herdr-ui/bin/herdr-ui.mjs init my-mod");
+            cx.write_to_clipboard("npx herdr-ui init my-mod");
           }
           this.lastEvent = `Dropdown action: ${key}`;
           cx.notify();
@@ -381,7 +768,9 @@ export default class HerdrUIShowcase extends View {
           { id: "tab-primitives", label: "Go to Primitives", group: "Navigation", icon: "layers", shortcut: "1" },
           { id: "tab-forms", label: "Go to Forms & Overlays", group: "Navigation", icon: "edit", shortcut: "2" },
           { id: "tab-data", label: "Go to Data & Charts", group: "Navigation", icon: "activity", shortcut: "3" },
-          { id: "tab-quickstart", label: "Go to Quick Start", group: "Navigation", icon: "check", shortcut: "4" },
+          { id: "tab-widgets", label: "Go to P1 Widgets", group: "Navigation", icon: "inspect", shortcut: "4" },
+          { id: "tab-flow", label: "Go to Flow & Artifacts", group: "Navigation", icon: "branch", shortcut: "5" },
+          { id: "tab-quickstart", label: "Go to Quick Start", group: "Navigation", icon: "check", shortcut: "6" },
           { id: "toggle-loading", label: "Toggle Button Loading Demo", group: "Actions", icon: "clock" },
           { id: "fire-toast", label: "Send Sample Success Toast", group: "Actions", icon: "message" },
           { id: "open-drawer", label: "Open Inspector Drawer", group: "Overlays", icon: "inspect" },
@@ -485,7 +874,9 @@ export default class HerdrUIShowcase extends View {
           { value: "degraded", label: "Degraded" },
           { value: "offline", label: "Offline" },
         ],
-        pageSize: 4,
+        pageSize: 5,
+        aggregates: { duration: "avg" },
+        exportable: true,
         columns: [
           { key: "name", label: "Service", width: 150, min: 110 },
           { key: "region", label: "Region", width: 110, min: 90 },
@@ -523,7 +914,9 @@ export default class HerdrUIShowcase extends View {
           { value: "running", label: "Running" },
           { value: "rolled_back", label: "Rolled back" },
         ],
-        pageSize: 4,
+        pageSize: 5,
+        aggregates: { duration: "avg" },
+        exportable: true,
         columns: [
           { key: "release", label: "Release", width: 145, min: 110 },
           { key: "env", label: "Environment", width: 105, min: 85 },
@@ -586,10 +979,132 @@ export default class HerdrUIShowcase extends View {
       },
       cx
     );
+
+    // Unified AnalyticalChart controller (Phase 2 P1)
+    this.analyticalChartType = "bar";
+    this.analyticalChart = this.ui.use(
+      new ChartController(),
+      makeAnalyticalChartConfig(this.analyticalChartType),
+      cx
+    );
+
+    // Phase 2 P1 Advanced Widgets
+    this.treeGridCtrl = this.ui.use(
+      new TreeGridController(),
+      {
+        id: "showcase-tree-grid",
+        title: "TreeGridController — Hierarchical Execution Tree",
+        subtitle: "Expand/collapse branches, search, sort & keyboard navigation",
+        columns: [
+          { key: "name", label: "Task / Node", width: 200 },
+          { key: "status", label: "Status", type: "status", width: 96 },
+          { key: "duration", label: "Elapsed", type: "duration", width: 84 },
+          { key: "owner", label: "Owner", width: 96 },
+        ],
+        nodes: makeShowcaseTreeNodes(),
+        maxHeight: 280,
+        onSelect: (node, nextCx) => {
+          this.lastEvent = `TreeGrid selected: ${node?.cells?.name ?? node?.id}`;
+          nextCx?.notify();
+        },
+      },
+      cx
+    );
+
+    const ganttData = makeShowcaseGanttData();
+    this.ganttCtrl = this.ui.use(
+      new TimelineGanttController(),
+      {
+        id: "showcase-gantt",
+        title: "TimelineGanttController — Parallel Execution Timeline",
+        subtitle: "Zoom/pan time window, status filter pills, milestones & bar inspector",
+        tracks: ganttData.tracks,
+        items: ganttData.items,
+        milestones: ganttData.milestones,
+        maxHeight: 280,
+        onSelect: (item, nextCx) => {
+          this.lastEvent = `Timeline selected: ${item?.label ?? item?.id}`;
+          nextCx?.notify();
+        },
+      },
+      cx
+    );
+
+    this.structuredFormCtrl = this.ui.use(
+      new StructuredFormController(),
+      {
+        id: "showcase-structured-form",
+        schema: makeShowcaseStructuredFormSchema(),
+        showDiffSummary: true,
+        onSubmit: (values, nextCx) => {
+          this.lastEvent = `StructuredForm submitted for ${values.service_name} (${values.env})`;
+          nextCx?.notify();
+        },
+      },
+      cx
+    );
+
+    const mdData = makeShowcaseMasterDetailData();
+    this.masterDetailCtrl = this.ui.use(
+      new MasterDetailController(),
+      {
+        id: "showcase-master-detail",
+        title: "MasterDetailController — Service Inspector",
+        subtitle: "Split pane above 640px, stacked list/detail on narrow right panels",
+        records: mdData.records,
+        detailFields: mdData.detailFields,
+        selectedId: "svc-gateway",
+        height: 300,
+      },
+      cx
+    );
+
+    const cmpData = makeShowcaseComparisonData();
+    this.comparisonCtrl = this.ui.use(
+      new ComparisonMatrixController(),
+      {
+        id: "showcase-comparison",
+        title: "ComparisonMatrixController — Rendering Architecture Matrix",
+        subtitle: "Weighted option scores, disagreement detection & expandable evidence",
+        ...cmpData,
+      },
+      cx
+    );
+
+    // Phase 2 P2 Flow / Graph & P0 Declarative Artifact
+    this.flowReadOnly = false;
+    this.flowCtrl = this.ui.use(
+      new FlowGraphController(),
+      {
+        id: "showcase-flow",
+        graph: sampleFlow(),
+        height: 340,
+        readOnly: this.flowReadOnly,
+        onSelect: (sel, nextCx) => {
+          if (sel?.nodeId) {
+            this.lastEvent = `Flow selected node: ${sel.nodeId}`;
+            nextCx?.notify();
+          }
+        },
+      },
+      cx
+    );
+
+    this.artifactHost = this.ui.use(
+      new ArtifactHost(),
+      {
+        id: "showcase-artifact",
+        document: makeShowcaseArtifactDocument(),
+        strict: false,
+        allowUnknownBlocks: true,
+        width: 680,
+      },
+      cx
+    );
   }
 
   update(props) {
-    if (props?.tab && ["primitives", "forms", "data", "quickstart"].includes(props.tab)) {
+    if (props?.tab && ["primitives", "forms", "data", "widgets", "flow", "quickstart"].includes(props.tab)) {
       this.tabs.setValue(props.tab);
     }
   }
@@ -1304,7 +1819,7 @@ export default class HerdrUIShowcase extends View {
       .child(
         Card("data-toasts-card", {
           title: "Scoped ToastCenter",
-          subtitle: "Fire semantic notifications via createWorkbenchToastTransport() (safe during herdr-app check)",
+          subtitle: "Fire semantic notifications via createToastTransport() (safe during herdr-app check)",
           extra: Badge(`Sent: ${this.toastCount}`, { variant: "neutral" }),
         }).child(
           h_flex()
@@ -1365,6 +1880,134 @@ export default class HerdrUIShowcase extends View {
           .child(this.deploymentsTable.render(cx))
       )
       .child(
+        Card("data-async-card", {
+          title: "Async DataStateView & FreshnessBadge",
+          subtitle: "Live-first async state wrapper (ready · loading · warming_up · empty · error · stale)",
+          extra: FreshnessBadge("showcase-freshness", {
+            source: "live",
+            updatedAt: Date.now() - 12_000,
+          }),
+        })
+          .child(
+            SegmentedControl("async-state-switch", {
+              value: this.asyncDemoStatus,
+              size: "sm",
+              options: [
+                { value: "ready", label: "Ready" },
+                { value: "loading", label: "Loading" },
+                { value: "warming_up", label: "Warming up" },
+                { value: "empty", label: "Empty" },
+                { value: "error", label: "Error" },
+                { value: "stale", label: "Stale" },
+              ],
+              onChange: (val, nextCx) => {
+                this.asyncDemoStatus = val;
+                this.lastEvent = `DataStateView status → ${val}`;
+                nextCx.notify();
+              },
+            })
+          )
+          .child(
+            DataStateView("showcase-data-state", {
+              status: this.asyncDemoStatus,
+              source: "live",
+              updatedAt: this.asyncDemoStatus === "stale" ? Date.now() - 180_000 : Date.now() - 8_000,
+              staleAfterMs: 60_000,
+              sampleCount: 3,
+              samplesNeeded: 10,
+              error: "Upstream metrics collector returned HTTP 503",
+              onRetry: (_e, nextCx) => {
+                this.asyncDemoStatus = "ready";
+                this.lastEvent = "Retried live data source";
+                nextCx?.notify();
+              },
+              content: () =>
+                Alert("live-payload-ok", {
+                  variant: "success",
+                  title: "Live stream active",
+                  description: "Connected to real-time telemetry with 12s freshness.",
+                }),
+            })
+          )
+      )
+      .child(
+        Card("data-inbox-card", {
+          title: "NotificationInbox (Persistent History)",
+          subtitle: "Filterable unread/level inbox backed by NotificationInboxController",
+          extra: Button("inbox-add-btn", {
+            label: "Push Notice",
+            variant: "outline",
+            size: "sm",
+            icon: "plus",
+            onClick: (_e, nextCx) => {
+              this.inboxCtrl.push({
+                title: `Sync event #${this.inboxCtrl.items.length + 1}`,
+                body: "Captured into persistent NotificationInbox.",
+                level: "info",
+                source: "showcase",
+              });
+              this.lastEvent = "Pushed notification to inbox";
+              nextCx.notify();
+            },
+          }),
+        }).child(
+          NotificationInbox("showcase-inbox", {
+            controller: this.inboxCtrl,
+            activeLevel: this.inboxLevel,
+            unreadOnly: this.inboxUnreadOnly,
+            maxHeight: 220,
+            onFilterLevel: (lvl, nextCx) => {
+              this.inboxLevel = lvl;
+              nextCx?.notify();
+            },
+            onToggleUnread: (flag, nextCx) => {
+              this.inboxUnreadOnly = flag;
+              nextCx?.notify();
+            },
+            onMarkRead: (id, nextCx) => {
+              this.inboxCtrl.markRead(id);
+              nextCx?.notify();
+            },
+            onMarkAllRead: (_e, nextCx) => {
+              this.inboxCtrl.markAllRead();
+              nextCx?.notify();
+            },
+            onDismiss: (id, nextCx) => {
+              this.inboxCtrl.dismiss(id);
+              nextCx?.notify();
+            },
+          })
+        )
+      )
+      .child(
+        Card("data-analytical-card", {
+          title: "Unified AnalyticalChart Engine",
+          subtitle: "Bar, heatmap, scatter, waterfall, treemap & box plot on one shared scale/axis engine",
+          extra: Badge(this.analyticalChartType, { variant: "info" }),
+        })
+          .child(
+            SegmentedControl("analytical-type-switch", {
+              value: this.analyticalChartType,
+              size: "sm",
+              options: [
+                { value: "bar", label: "Bar" },
+                { value: "heatmap", label: "Heatmap" },
+                { value: "scatter", label: "Scatter" },
+                { value: "waterfall", label: "Waterfall" },
+                { value: "treemap", label: "Treemap" },
+                { value: "boxplot", label: "Box Plot" },
+              ],
+              onChange: (nextType, nextCx) => {
+                this.analyticalChartType = nextType;
+                this.analyticalChart.init(makeAnalyticalChartConfig(nextType), nextCx);
+                this.lastEvent = `AnalyticalChart switched to ${nextType}`;
+                nextCx.notify();
+              },
+            })
+          )
+          .child(this.analyticalChart.render(cx))
+      )
+      .child(
         Section("data-charts-section", {
           title: "Coexisting TimeSeriesController Instances",
           subtitle: "Two independent time-series charts with auto-domains, range buttons, and drag-to-zoom",
@@ -1372,6 +2015,47 @@ export default class HerdrUIShowcase extends View {
         })
           .child(this.latencyChart.render(cx))
           .child(this.throughputChart.render(cx))
+      );
+  }
+
+  renderWidgetsTab(cx, _t) {
+    return v_flex()
+      .w_full()
+      .gap(14)
+      .child(this.treeGridCtrl.render(cx))
+      .child(this.ganttCtrl.render(cx))
+      .child(this.structuredFormCtrl.render(cx))
+      .child(this.masterDetailCtrl.render(cx))
+      .child(this.comparisonCtrl.render(cx));
+  }
+
+  renderFlowAndArtifactsTab(cx, _t) {
+    return v_flex()
+      .w_full()
+      .gap(14)
+      .child(
+        Card("flow-showcase-card", {
+          title: "FlowGraphController — DAG / Workflow Canvas",
+          subtitle: "Auto-layout (LR/TB), collapsible groups, search/focus, critical path & read-only mode",
+          extra: Button("flow-ro-toggle", {
+            label: this.flowReadOnly ? "Mode: Read-only" : "Mode: Editable",
+            variant: this.flowReadOnly ? "outline" : "secondary",
+            size: "sm",
+            onClick: (_e, nextCx) => {
+              this.flowReadOnly = !this.flowReadOnly;
+              this.flowCtrl.update({ readOnly: this.flowReadOnly });
+              this.lastEvent = `FlowGraph readOnly → ${this.flowReadOnly}`;
+              nextCx.notify();
+            },
+          }),
+        }).child(this.flowCtrl.render(cx))
+      )
+      .child(
+        Card("artifact-showcase-card", {
+          title: "ArtifactHost — Declarative Interactive Artifact",
+          subtitle: "Allowlisted JSON blocks (metrics, markdown, checklist) + safe unknown-block fallback",
+          extra: Badge("schema v1", { variant: "success", dot: true }),
+        }).child(this.artifactHost.render(cx))
       );
   }
 
@@ -1399,7 +2083,7 @@ export default class HerdrUIShowcase extends View {
           .child(
             CodeBlock("qs-init-code", {
               language: "bash",
-              code: `# 1. Inspect available components\n${cli} list\n\n# 2. Initialize ui/ inside your mod (stamps iconPrefix automatically)\n${cli} init my-mod\n\n# 3. Add components (dependency closure + icons + barrel index.js updated)\n${cli} add my-mod forms table chart tabs toasts`,
+              code: `# 1. Inspect all Phase 1 + Phase 2 registry tiers\n${cli} list\n\n# 2. Initialize ui/ inside your mod (stamps iconPrefix automatically)\n${cli} init my-mod\n\n# 3. Add any tiers (or 'all' for every component + icon)\n${cli} add my-mod data forms table charts tree-grid gantt flow artifact toasts\n\n# 4. Install the Agent Skill for coding agents\n${cli} skill install`,
             })
           )
       )
@@ -1454,6 +2138,8 @@ export default class HerdrUIShowcase extends View {
     let body;
     if (activeTab === "forms") body = this.renderFormsTab(cx, t);
     else if (activeTab === "data") body = this.renderDataTab(cx, t);
+    else if (activeTab === "widgets") body = this.renderWidgetsTab(cx, t);
+    else if (activeTab === "flow") body = this.renderFlowAndArtifactsTab(cx, t);
     else if (activeTab === "quickstart") body = this.renderQuickStartTab();
     else body = this.renderPrimitivesTab(cx, t);
 

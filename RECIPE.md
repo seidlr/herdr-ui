@@ -16,7 +16,7 @@ node bin/herdr-ui.mjs list
 node bin/herdr-ui.mjs init my-mod
 
 # 3. Add only the component tiers your mod uses (or `all`)
-node bin/herdr-ui.mjs add my-mod forms sparkline table chart tabs command-palette toasts
+node bin/herdr-ui.mjs add my-mod data forms sparkline table chart tabs command-palette tree-grid gantt structured-form master-detail comparison charts flow artifact toasts
 
 # 4. Validate your mod with Herdr
 herdr-app check ~/.config/herdr-app/mods/my-mod
@@ -537,6 +537,346 @@ export default class NotifyMod extends View {
             }),
         })
       );
+  }
+
+  close() {
+    this.ui.dispose();
+  }
+}
+```
+
+---
+
+## Tier 8: Async Data States, Link Bus, Widget API & Notification Inbox (`data`)
+
+Live-first async state wrappers (`DataStateView`, `FreshnessBadge`, `AsyncStateContainer`), persistent notification history (`NotificationInbox`, `NotificationInboxController`), cross-widget linking (`LinkBus`), persistent view state (`ViewStateStore`), and Agent Widget API (`WidgetApiController`).
+
+```bash
+node bin/herdr-ui.mjs add my-mod data
+```
+
+```js
+import { View } from "gpui-kit";
+import { v_flex } from "gpui-base";
+import {
+  UIHost,
+  DataStateView,
+  NotificationInbox,
+  NotificationInboxController,
+  Alert,
+} from "./ui/index.js";
+
+export default class LiveFeedMod extends View {
+  init(_props, _cx) {
+    this.ui = new UIHost();
+    this.status = "ready";
+    this.inbox = new NotificationInboxController({ maxItems: 25 });
+    this.inbox.push({ title: "Stream connected", body: "Live updates active.", level: "success" });
+  }
+
+  render(_cx) {
+    return v_flex()
+      .size_full()
+      .p(16)
+      .gap(12)
+      .child(
+        DataStateView("feed-state", {
+          status: this.status,
+          source: "live",
+          updatedAt: Date.now() - 5_000,
+          onRetry: (_e, nextCx) => {
+            this.status = "ready";
+            nextCx?.notify();
+          },
+          content: () => Alert("live-ok", { variant: "success", title: "Live data loaded" }),
+        })
+      )
+      .child(NotificationInbox("feed-inbox", { controller: this.inbox }));
+  }
+
+  close() {
+    this.ui.dispose();
+  }
+}
+```
+
+---
+
+## Tier 9: Advanced P1 Widgets (`tree-grid`, `gantt`, `structured-form`, `master-detail`, `comparison`)
+
+All five P1 widgets support 340–900 logical px responsive layouts, native keyboard navigation, semantic `theme()` tokens, multi-instance `${id}-` scoping, and opt-in `scopeUI` inspection.
+
+```bash
+node bin/herdr-ui.mjs add my-mod tree-grid gantt structured-form master-detail comparison
+```
+
+```js
+import { View } from "gpui-kit";
+import { v_flex } from "gpui-base";
+import {
+  UIHost,
+  TreeGridController,
+  TimelineGanttController,
+  StructuredFormController,
+  MasterDetailController,
+  ComparisonMatrixController,
+} from "./ui/index.js";
+
+export default class OperationsMod extends View {
+  init(_props, cx) {
+    this.ui = new UIHost();
+
+    this.tree = this.ui.use(
+      new TreeGridController(),
+      {
+        id: "ops-tree",
+        title: "Execution Tree",
+        columns: [
+          { key: "name", label: "Task", width: 180 },
+          { key: "status", label: "Status", type: "status", width: 96 },
+          { key: "duration", label: "Elapsed", type: "duration", width: 84 },
+        ],
+        nodes: [
+          {
+            id: "root",
+            cells: { name: "Release Pipeline", status: "running", duration: 92 },
+            expanded: true,
+            children: [
+              { id: "build", cells: { name: "Build", status: "done", duration: 34 } },
+              { id: "deploy", cells: { name: "Canary", status: "working", duration: 58 } },
+            ],
+          },
+        ],
+      },
+      cx
+    );
+
+    this.gantt = this.ui.use(
+      new TimelineGanttController(),
+      {
+        id: "ops-gantt",
+        title: "Execution Timeline",
+        tracks: [{ id: "ci", label: "CI" }, { id: "cd", label: "CD" }],
+        items: [
+          { id: "compile", laneId: "ci", label: "Compile", status: "done", start: 0, end: 25_000 },
+          { id: "canary", laneId: "cd", label: "Canary", status: "running", start: 25_000, end: 70_000 },
+        ],
+        milestones: [{ id: "freeze", laneId: "ci", label: "Freeze", status: "done", at: 25_000 }],
+      },
+      cx
+    );
+
+    this.form = this.ui.use(
+      new StructuredFormController(),
+      {
+        id: "ops-form",
+        schema: {
+          id: "deploy-policy",
+          title: "Deploy Policy",
+          sections: [
+            {
+              id: "main",
+              title: "Target",
+              fields: [
+                { id: "service", type: "text", label: "Service", defaultValue: "gateway", rules: { required: true } },
+                { id: "replicas", type: "number", label: "Replicas", defaultValue: 3, rules: { min: 1, max: 20 } },
+              ],
+            },
+          ],
+        },
+        showDiffSummary: true,
+      },
+      cx
+    );
+
+    this.inspector = this.ui.use(
+      new MasterDetailController(),
+      {
+        id: "ops-inspector",
+        title: "Services",
+        records: [{ id: "gw", title: "Edge Gateway", subtitle: "eu-central-1", status: "healthy", latency: 18 }],
+        detailFields: [
+          { key: "status", label: "Health", type: "badge" },
+          { key: "latency", label: "p95", type: "metric", unit: " ms" },
+        ],
+      },
+      cx
+    );
+
+    this.matrix = this.ui.use(
+      new ComparisonMatrixController(),
+      {
+        id: "ops-matrix",
+        title: "Runtime Comparison",
+        options: [{ id: "gpui", label: "Native GPUI" }, { id: "web", label: "Webview" }],
+        criteria: [{ id: "perf", label: "Latency", weight: 3, maxScore: 100 }],
+        cells: [
+          { option_id: "gpui", criterion_id: "perf", type: "score", value: 96, max: 100 },
+          { option_id: "web", criterion_id: "perf", type: "score", value: 58, max: 100 },
+        ],
+      },
+      cx
+    );
+  }
+
+  render(cx) {
+    return v_flex()
+      .size_full()
+      .p(16)
+      .gap(12)
+      .child(this.tree.render(cx))
+      .child(this.gantt.render(cx))
+      .child(this.form.render(cx))
+      .child(this.inspector.render(cx))
+      .child(this.matrix.render(cx));
+  }
+
+  close() {
+    this.ui.dispose();
+  }
+}
+```
+
+---
+
+## Tier 10: Unified Analytical Chart Engine (`charts`)
+
+One shared scale/axis/formatting/export engine powering 9 analytical chart types: `bar` (grouped, stacked, horizontal), `heatmap`, `scatter` (with bubbles & OLS trendline), `histogram`, `waterfall`, `treemap`, `boxplot`, `line`, and `area`. Includes RFC-4180 CSV & JSON export.
+
+```bash
+node bin/herdr-ui.mjs add my-mod charts
+```
+
+```js
+import { View } from "gpui-kit";
+import { v_flex } from "gpui-base";
+import { UIHost, ChartController } from "./ui/index.js";
+
+export default class AnalyticsMod extends View {
+  init(_props, cx) {
+    this.ui = new UIHost();
+    this.chart = this.ui.use(
+      new ChartController(),
+      {
+        id: "region-requests",
+        type: "bar",
+        title: "Regional Requests",
+        data: [
+          { label: "eu-central", reads: 420, writes: 140 },
+          { label: "us-east", reads: 580, writes: 210 },
+        ],
+        series: [
+          { id: "reads", name: "Reads", color: "ansi4" },
+          { id: "writes", name: "Writes", color: "ansi2" },
+        ],
+        unit: " req/s",
+      },
+      cx
+    );
+  }
+
+  render(cx) {
+    return v_flex().size_full().p(16).child(this.chart.render(cx));
+  }
+
+  close() {
+    this.ui.dispose();
+  }
+}
+```
+
+---
+
+## Tier 11: Flow / Graph Canvas (`flow`)
+
+Native GPUI DAG & workflow canvas with Sugiyama auto-layout (`LR` / `TB`), collapsible nested groups, read-only mode, multi-select, search/focus, critical-path highlighting, and portable JSON import/export.
+
+```bash
+node bin/herdr-ui.mjs add my-mod flow
+```
+
+```js
+import { View } from "gpui-kit";
+import { v_flex } from "gpui-base";
+import { UIHost, FlowGraphController, sampleFlow } from "./ui/index.js";
+
+export default class PipelineGraphMod extends View {
+  init(_props, cx) {
+    this.ui = new UIHost();
+    this.flow = this.ui.use(
+      new FlowGraphController(),
+      {
+        id: "dag-canvas",
+        graph: sampleFlow(),
+        readOnly: false,
+        height: 420,
+      },
+      cx
+    );
+  }
+
+  render(cx) {
+    return v_flex().size_full().p(16).child(this.flow.render(cx));
+  }
+
+  close() {
+    this.ui.dispose();
+  }
+}
+```
+
+---
+
+## Tier 12: Declarative Interactive Artifacts (`artifact`)
+
+Allowlisted JSON dashboard & report composition (`schema_version: 1`, zero arbitrary scripts) supporting all 13 block types (`markdown`, `image`, `metrics`, `table`, `tree_grid`, `chart`, `comparison`, `flow`, `checklist`, `form`, `tabs`, `master_detail`, `dashboard`), safe unknown-block fallback cards, cross-block linked selection, and Widget API revision/ack actions.
+
+```bash
+# Automatically pulls all required sibling tiers & icons
+node bin/herdr-ui.mjs add my-mod artifact
+```
+
+```js
+import { View } from "gpui-kit";
+import { v_flex } from "gpui-base";
+import { UIHost, ArtifactHost } from "./ui/index.js";
+
+export default class ReportMod extends View {
+  init(_props, cx) {
+    this.ui = new UIHost();
+    this.artifact = this.ui.use(
+      new ArtifactHost(),
+      {
+        id: "release-report",
+        allowUnknownBlocks: true,
+        document: {
+          schema_version: 1,
+          id: "release-brief",
+          kind: "dashboard",
+          title: "Release Brief",
+          blocks: [
+            {
+              id: "kpis",
+              type: "metrics",
+              items: [
+                { id: "pass", label: "Checks", value: "100%", tone: "success" },
+                { id: "p95", label: "p95", value: "24ms", tone: "info" },
+              ],
+            },
+            {
+              id: "notes",
+              type: "markdown",
+              content: "All **GPUI** gates passed with zero `../` imports.",
+            },
+          ],
+        },
+      },
+      cx
+    );
+  }
+
+  render(cx) {
+    return v_flex().size_full().p(16).child(this.artifact.render(cx));
   }
 
   close() {
