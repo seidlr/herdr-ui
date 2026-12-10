@@ -11,7 +11,7 @@
 import * as gpuiKit from "gpui-kit";
 import { View, div } from "gpui-kit";
 import { Checkbox, h_flex, v_flex } from "gpui-base";
-import { settings, theme } from "herdr";
+import { checking, settings, theme } from "herdr";
 import {
   Alert,
   Badge,
@@ -23,6 +23,7 @@ import {
   Icon,
   KeyValue,
   ProgressBar,
+  Skeleton,
   StatCard,
   text,
 } from "./core.js";
@@ -1023,6 +1024,22 @@ export const DEFAULT_BLOCK_RENDERERS = Object.freeze({
 // Composable GPUI Controller (`ArtifactHost`) & View Wrapper (`ArtifactView`)
 // ---------------------------------------------------------------------------
 
+/** Thrown by `ensureChild` while a child controller is being created outside render. */
+class PendingChildError extends Error {
+  constructor(key) {
+    super(`Artifact child "${key}" is being created`);
+    this.name = "PendingChildError";
+  }
+}
+
+function renderPendingBlock(block, host) {
+  return Card(`${host.id}-${block.id}-pending`, {
+    title: block.title ?? "",
+    subtitle: block.subtitle ?? "",
+    body: v_flex().w_full().min_w(0).gap(8).child(Skeleton({ height: 14 })).child(Skeleton({ width: 220, height: 14 })),
+  });
+}
+
 /**
  * Multi-instance-safe native GPUI Artifact controller.
  * Wraps `ArtifactController` with `UIHost` child lifecycle management, zoom-safe
@@ -1068,6 +1085,19 @@ export class ArtifactHost {
     if (this.childControllers.has(key)) {
       return this.childControllers.get(key);
     }
+    const needsInit = initProps !== null && typeof factory === "function";
+    // Herdr refuses cx.focus_handle() during render, and most block controllers
+    // create focus handles in init(). Children first needed while rendering are
+    // therefore created in a task, which may make them; the block shows a
+    // placeholder for that one frame.
+    if (needsInit && this._rendering && typeof cx?.spawn === "function") {
+      if (!checking()) this._spawnChild(key, factory, initProps, cx);
+      throw new PendingChildError(key);
+    }
+    return this._createChild(key, factory, initProps, cx);
+  }
+
+  _createChild(key, factory, initProps, cx) {
     const instance = factory();
     if (initProps !== null && typeof instance?.init === "function") {
       this.ui.use(instance, initProps, cx);
@@ -1078,7 +1108,24 @@ export class ArtifactHost {
     return instance;
   }
 
+  _spawnChild(key, factory, initProps, cx) {
+    this.pendingChildren ??= new Set();
+    if (this.pendingChildren.has(key)) return;
+    this.pendingChildren.add(key);
+    const generation = this.generation ?? 0;
+    cx.spawn(async taskCx => {
+      // The task body starts synchronously inside render; yield before creating.
+      await taskCx.sleep(0);
+      this.pendingChildren?.delete(key);
+      if ((this.generation ?? 0) !== generation || this.childControllers.has(key)) return;
+      this._createChild(key, factory, initProps, taskCx);
+      taskCx?.notify?.();
+    });
+  }
+
   _disposeChildren() {
+    this.generation = (this.generation ?? 0) + 1;
+    this.pendingChildren?.clear();
     this.ui.dispose();
     this.ui = new UIHost();
     this.childControllers.clear();
@@ -1143,6 +1190,9 @@ export class ArtifactHost {
             : renderUnknownBlockFallback(block, this, cx);
       }
     } catch (err) {
+      if (err instanceof PendingChildError) {
+        return renderPendingBlock(block, this);
+      }
       rendered = Alert(`${this.id}-${block.id}-render-error`, {
         variant: "error",
         title: `Failed to render block "${block.id}" (${block.type})`,
@@ -1290,6 +1340,15 @@ export class ArtifactHost {
   }
 
   render(cx) {
+    this._rendering = true;
+    try {
+      return this._renderDocument(cx);
+    } finally {
+      this._rendering = false;
+    }
+  }
+
+  _renderDocument(cx) {
     const t = theme();
     const snap = this.controller.snapshot();
     scopeUI(`artifact.${this.id}`, snap, { expose: this.expose, scope: this.scope });

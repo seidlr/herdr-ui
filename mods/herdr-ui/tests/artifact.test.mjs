@@ -1395,6 +1395,72 @@ test("ArtifactHost & ArtifactView render all 13 block types, fallbacks, async st
     assert.equal(customCalled, true);
     customHost.close();
 
+    // Herdr refuses cx.focus_handle() during render. Stateful block controllers
+    // first needed while rendering are created in a task, never in render.
+    const treeText = node => {
+      if (typeof node === "string") return node;
+      return (node?.kids ?? []).map(treeText).join(" ");
+    };
+    const tasks = [];
+    let notified = 0;
+    const renderCx = {
+      ...cx,
+      focus_handle() {
+        throw new Error("cx.focus_handle() cannot run during render");
+      },
+      spawn(body) {
+        tasks.push(body);
+      },
+    };
+    const taskCx = { ...cx, sleep: async () => {}, notify: () => notified++ };
+    const tabbedDoc = {
+      ...allBlocksDoc,
+      id: "render-phase",
+      blocks: [
+        {
+          id: "pages",
+          type: "tabs",
+          tabs: [
+            { id: "all", label: "All", blocks: structuredClone(allBlocksDoc.blocks) },
+            { id: "table-only", label: "Table", blocks: [{ ...structuredClone(allBlocksDoc.blocks.find(b => b.type === "table")), id: "svc-table-2" }] },
+          ],
+        },
+      ],
+    };
+    const lazyHost = new ArtifactHost();
+    lazyHost.init({ id: "art-render-phase", document: tabbedDoc, allowUnknownBlocks: true }, cx);
+    assert.equal(lazyHost.controller.validation.ok, true, JSON.stringify(lazyHost.controller.validation.errors));
+    let tree = lazyHost.render(renderCx);
+    assert.doesNotMatch(treeText(tree), /cannot run during render/);
+    assert.ok(tasks.length > 0, "first render schedules child creation");
+    for (let round = 0; round < 8 && tasks.length > 0; round++) {
+      const batch = tasks.splice(0);
+      for (const body of batch) await body(taskCx);
+      tree = lazyHost.render(renderCx);
+      assert.doesNotMatch(treeText(tree), /cannot run during render/);
+    }
+    assert.equal(tasks.length, 0, "every child is created within a few frames");
+    assert.ok(notified > 0, "created children request a repaint");
+    assert.ok(lazyHost.childControllers.size > 5);
+
+    // Switching tabs (an event handler) also creates the new tab's children outside render.
+    lazyHost.controller.setActiveTab("pages", "table-only");
+    tree = lazyHost.render(renderCx);
+    assert.equal(tasks.length, 1);
+    await tasks.splice(0)[0](taskCx);
+    tree = lazyHost.render(renderCx);
+    assert.doesNotMatch(treeText(tree), /cannot run during render/);
+    assert.equal(tasks.length, 0);
+
+    // A document swap drops creations still in flight.
+    lazyHost.setDocument({ ...tabbedDoc, id: "render-phase-2" });
+    lazyHost.render(renderCx);
+    const stale = tasks.splice(0);
+    lazyHost.setDocument({ ...tabbedDoc, id: "render-phase-3" });
+    for (const body of stale) await body(taskCx);
+    assert.equal(lazyHost.childControllers.size, 0);
+    lazyHost.close();
+
     // Close publishes mounted: false
     view.close();
     assert.equal(sharedStore.get(snapKey)?.state?.mounted, false);
