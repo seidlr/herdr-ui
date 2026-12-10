@@ -2431,6 +2431,14 @@ export function buildDocs() {
       fs.copyFileSync(path.join(ASSETS_SRC_DIR, asset.file), path.join(destAssetsDir, asset.file));
     }
   }
+  const rootPreviewPath = path.join(ROOT_DIR, "preview.png");
+  if (fs.existsSync(rootPreviewPath)) {
+    fs.copyFileSync(rootPreviewPath, path.join(OUT_DIR, "preview.png"));
+  }
+  const licensePath = path.join(ROOT_DIR, "LICENSE");
+  if (fs.existsSync(licensePath)) {
+    fs.copyFileSync(licensePath, path.join(OUT_DIR, "LICENSE"));
+  }
 
   // 3. Machine-readable agent endpoints
   writeOut("catalog.json", `${JSON.stringify(catalog, null, 2)}\n`);

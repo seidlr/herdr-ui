@@ -2,7 +2,7 @@
 
 Install the standalone native gallery with `node bin/herdr-ui.mjs install` from
 the repository root. It validates all sections and opens on Herdr's right side.
-Herdr Workbench is optional. See the repository README for the npm release path.
+No other mods are required. See the repository README for the npm release path.
 
 Search components, choose an example, copy its code or add command, and use
 **Expand gallery** for a larger view. All data is illustrative. Sections cover

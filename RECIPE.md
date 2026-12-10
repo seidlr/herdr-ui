@@ -1,4 +1,76 @@
-# Herdr UI Copy-Paste Recipes
+# Herdr UI
+
+A standalone native GPUI component gallery, notification overlay, and zero-dependency component registry for [Herdr](https://herdr.dev) Desktop — opening on the right side of your workspace with six interactive sections, live search, copyable snippets, and 293 named exports styled with semantic `theme()` tokens.
+
+![Herdr UI](preview.png)
+
+## What you see
+
+Top to bottom inside a 520 px right panel (resizable from 340 px to 1200 px, separated from your workspace by a 1 px `border` divider):
+
+- **Launcher navigation strip** (36 px high, `surface` fill, 8 px horizontal padding, shown when a layout has no existing right-panel tab bar): 28 px high rounded buttons (`Herdr UI`, optional `Back to panel`, and right-aligned `Hide`) in `foreground` text with `hover` background and `accent` focus ring.
+- **Header bar** (`surface` fill, 16×12 px padding, 1 px bottom `border`, stacking vertically below 780 logical px): left side shows an 18 px `layers` icon in `accent`, `Herdr UI` in 15 px semibold `foreground`, a neutral `Sample data` badge, and an 11 px `muted` subtitle (`Explore native components. Copy an example into your own mod.`) on wide views; right side shows the `Commands` palette trigger, `Expand gallery` (or `Back to panel` inside the expanded 1100×800 dialog), and a reset icon button (`undo`).
+- **Search and section bar** (16×10 px padding, 1 px bottom `border`, `background` fill): a 32 px high search input (`surface` fill, `input` border, 6 px radius) above either a pill tab strip (at 780 logical px and wider) or a compact category picker (below 780 logical px) spanning all six sections:
+  1. **Buttons & Layout** — button variants (`primary`, `secondary`, `outline`, `ghost`, `danger`), icon buttons, badges/tags, KPI stat cards with an inline area sparkline, alerts, key/value details, skeletons, spinner, progress bar, breadcrumbs, steps, code block with copy button, and empty state.
+  2. **Forms & Overlays** — validated text input and 80 px textarea, checkboxes, switches, radio group, segmented control, select, searchable combobox, dropdown menu, filter bar, confirmation dialog, and right-edge inspector drawer.
+  3. **Tables & Charts** — async data-state switcher, notification inbox, four 38 px inline sparklines (line, column, win/loss, bullet), two independent multi-instance data tables (Services Health with inline latency sparklines, and Recent Deployments), two independent time-series charts (API Latency and Request Throughput), and a unified 9-type analytical chart switcher (`bar`, `heatmap`, `scatter`, `histogram`, `waterfall`, `treemap`, `boxplot`, `line`, `area`).
+  4. **Advanced Widgets** — hierarchical TreeGrid (280 px max height), parallel TimelineGantt with milestones (280 px max height), schema-driven StructuredForm with diff summary, responsive MasterDetail inspector (300 px height), and weighted ComparisonMatrix with disagreement highlights.
+  5. **Flows & Artifacts** — interactive FlowGraph DAG canvas (340 px height) with editable/read-only toggle, and declarative ArtifactHost rendering allowlisted JSON blocks plus an unknown-block fallback card.
+  6. **Quick Start** — 3-step adoption stepper, CLI setup snippets, minimal consumer mod example, and diff/update/check commands.
+- **Scrollable showcase body** (16×14 px padding, vertical scrollbar): when search is empty, displays an example toolbar (`Example component` picker, `Copy example`, `Copy add command`, and `Show code` / `Hide code` toggle expanding bash + JavaScript code blocks) above the active section's live cards; when a search query is entered, replaces the body with matching component buttons and a match count.
+- **Footer status bar** (30 px min height, 16×6 px padding, 1 px top `border`, `surface` fill): left-aligned 11 px `muted` last-event readout and, on wide views, a right-aligned 10.5 px monospace `dim` state scope label.
+- **Companion toast overlay (`herdr-ui-toast`)**: 70 px min height rounded (9 px) `popover` card with 14×12 px padding, 1 px semantic border (`ansi4` info, `ansi2` success, `ansi3` warning, `ansi1` error), 30×30 px `raised` icon badge with an 18 px status SVG, semibold level label, 13 px title, 12 px `muted` body, and a 24×24 px close button.
+
+## How it behaves
+
+- **Opening & navigation:** Running **Herdr UI: Open Gallery** from Herdr's command palette (indexed under `components library forms tables charts examples`) opens the launcher overlay, switches to the gallery layout, selects the gallery block, and shows the right panel. The launcher strip's **Herdr UI**, **Back to panel**, and **Hide** buttons switch or hide the panel without leaving your workspace.
+- **Clicks, keys & hovers:**
+  - Selecting a tab or category switches sections, scrolls to top, and remembers the last section in `localStorage`.
+  - Typing in the search field filters all 41 gallery examples by name, id, tier, exported symbol, or intent keywords; clicking a result jumps to its section, opens its code preview, and clears search.
+  - Clicking **Commands** opens the searchable in-gallery command palette (jump to sections `1`–`6`, toggle the loading button demo, trigger a sample success toast, open the inspector drawer or confirmation dialog, or reset demo state).
+  - Clicking **Expand gallery** opens the current tab, example, and search state in an 1100×800 modal dialog; **Back to panel** closes it. Clicking the reset icon restores all demo controls, tables, and charts to defaults.
+  - Interactive widgets respond to pointer hover (`hover` fill), focus rings (`accent` border), keyboard navigation (arrow keys, Home/End, Enter/Space, Escape on menus, dialogs, drawers, and toasts), table sort/filter/pagination/row expand, chart hover/arrow-key inspection and drag-to-zoom brushing, and flow node selection/pan/zoom.
+  - Toast overlays dismiss on clicking the close button or pressing `Escape`; action toasts execute their configured command and close.
+- **Responsive & theme fidelity:** Logical panel width drives responsive adaptation from 340 px to 900+ px — switching between compact header + category picker below 780 logical px and wide header + pill tabs at 780 logical px and above, while MasterDetail switches between stacked drill-in and side-by-side split at 640 logical px. Reading `theme()` on every render updates light and dark modes immediately.
+- **Opt-in state exposure:** Controllers support opt-in JSON state snapshots for external inspection (marking `mounted: false` on close) while staying side-effect free during headless checks.
+
+## Built from
+
+- **Mods (zero runtime npm dependencies, zero HTML/CSS/webviews):**
+  - `mods/herdr-ui/` — Gallery view (`main.js`), 41-example catalog (`gallery-catalog.js`), manifest (`mod.json`: `place: "none"`, `panel: { id: "herdr-ui", title: "Herdr UI", icon: "mods/herdr-ui/ui/icons/layers.svg", width: 100 }`, `overlay: { width: 760, height: 640 }`), and the component library in `mods/herdr-ui/ui/` (**293 named exports** across `index.js`, `config.js`, `lifecycle.js`, `ui-state-model.js`, `core.js`, `data-model.js`, `data.js`, `forms-model.js`, `forms.js`, `sparkline-model.js`, `sparkline.js`, `model.js`, `composites.js`, `toasts.js`, `tree-grid-model.js`, `tree-grid.js`, `timeline-gantt-model.js`, `timeline-gantt.js`, `structured-form-model.js`, `structured-form.js`, `master-detail-model.js`, `master-detail.js`, `comparison-matrix-model.js`, `comparison-matrix.js`, `charts-model.js`, `charts.js`, `flow-model.js`, `flow.js`, `artifact-model.js`, and `artifact.js`).
+  - `mods/herdr-ui-toast/` — Companion notification renderer (`main.js`, `mod.json`: `{ "place": "none" }`, and 5 status SVGs: `info.svg`, `success.svg`, `warning.svg`, `error.svg`, `close.svg`).
+  - `mods/herdr-ui-launcher/` — Command palette launcher and 36 px panel navigation strip (`main.js`, `config.js`, `mod.json`: `place: "none"`, `overlay: { width: 360, height: 90 }`, `palette` entry `"Herdr UI: Open Gallery"` calling `mod.open` with `{ name: "herdr-ui-launcher" }`).
+- **Props:**
+  - `herdr-ui`: `{ tab, compact, expanded, exampleId, showExample, search, overlay }`.
+  - `herdr-ui-toast`: `{ level, title, body, icon, action: { name, args }, fitHeight, overlay }`.
+  - `herdr-ui-launcher`: `{ navigation, overlay }`.
+- **Host imports & commands:**
+  - `gpui-kit` (`View`, `div`, `svg`, `image`, `PathBuilder`, `canvas`), `gpui-base` (`Button`, `Input`, `InputState`, `TextareaState`, `ScrollHandle`, `Popover`, `h_flex`, `v_flex`), and `herdr` (`checking`, `closeOverlay`, `layout`, `nextCommand`, `notify`, `openOverlay`, `props`, `run`, `settings`, `shared`, `theme`).
+  - Gallery `nextCommand()` protocol: `section:<id>`, `gallery-ready:<request-id>`, `find:<query>`, `example:<id>`, `expand`.
+  - Launcher `run()` commands: `layout.switch`, `layout.select`, `layout.show`, `layout.hide`.
+  - Published state scopes via `scopeUI`: `workbench.ui.herdr_ui` and `workbench.ui.gallery.<modName>`.
+- **Art & CLI:** 27 Lucide-style SVG icons in `mods/herdr-ui/ui/icons/` + 5 toast SVGs in `mods/herdr-ui-toast/`. Zero-dependency Node 22+ ESM CLI in `bin/herdr-ui.mjs` and `bin/gallery.mjs` (`install`, `open`, `update`, `remove`, `list`, `init`, `add`, `diff`, `skill`).
+
+## Watch out
+
+- **No cross-mod `../` imports:** Herdr sandboxes each mod to its own directory. Copy required modules and icons into a consumer mod with `node bin/herdr-ui.mjs init <mod>` and `add <mod> <tiers...>` so `ui/config.js` stamps `iconPrefix: "mods/<mod>/ui/icons"` and every import stays local (`./ui/index.js`).
+- **Zero JS timers & `checking()` guards:** `setTimeout` and `setInterval` do not exist in Herdr mods. Use `cx.spawn(async cx => { await cx.sleep(ms); ... })` or GPUI `.spin()` / `.transition()` animations, and guard `cx.spawn`, `localStorage`, `notify()`, `openOverlay()`, and `scopeUI()` with `if (checking()) return;`.
+- **Zoom-safe `on_size_change`:** Always divide reported physical `width` by `settings().zoom ?? 1` before evaluating layout breakpoints and debounce small jitter (`> 0.5 px`).
+- **Lazy tab initialization for QuickJS check budgets:** `mods/herdr-ui/main.js` initializes each tab's controllers lazily in `ensureTabInit(tabId, cx)` on first visit so `herdr-app check` stays well within QuickJS execution and memory budgets across all six sections.
+- **GPUI accessibility role names:** Use `.role("list_box_option")` (not `"option"`) for selectable items in `SelectController`, `ComboboxController`, `CommandPaletteController`, and `MasterDetailController`.
+- **Explicit controller `id` prefixing & `UIHost` teardown:** Always pass distinct `id` options when mounting multiple instances of stateful controllers, construct popover option lists lazily only while open, and dispose all handles/controllers in one line via `this.ui.dispose()` in `close()`.
+- **Illustrative data & companion toast mod:** Gallery data is illustrative sample data; persistent (`timeout: null`) overlays via `createToastTransport()` expect `mods/herdr-ui-toast` (or a custom `config.mod`) to be installed.
+
+## Done when
+
+- `npm test` passes all **136/136** pure-JS unit and CLI tests under Node 22+ (`node --test`).
+- `herdr-app check ./mods/herdr-ui`, `herdr-app check ./mods/herdr-ui-toast`, and `herdr-app check ./mods/herdr-ui-launcher` all exit `0`.
+- `node bin/herdr-ui.mjs install` validates all six gallery sections plus both companion mods, installs them into `~/.config/herdr-app/mods/`, opens the gallery in Herdr Desktop, and receives a live `gallery-ready` render acknowledgement (`Ready to explore`).
+- Running **Herdr UI: Open Gallery** from Herdr's command palette reveals the gallery, switching all six sections and opening **Expand gallery** renders cleanly in light and dark themes across 340–900+ logical px, and triggering a sample toast renders `herdr-ui-toast` with Escape and close-button dismissal.
+
+---
+
+## Component Copy-Paste Recipes
 
 Drop native GPUI components into any [Herdr](https://herdr.dev) mod using the `herdr-ui` registry CLI — pure `gpui-kit` + `gpui-base` + `herdr`, zero HTML/CSS/webviews, zero runtime npm dependencies, zero cross-mod `../` imports, and `theme()` semantic tokens throughout.
 

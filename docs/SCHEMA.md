@@ -36,7 +36,7 @@ Top-level JSON object:
 | `datasets` | `object` | No | Map of named shared datasets (`Record<string, object[]>`, max 16 datasets) referenced via `dataset: "<name>"` inside `table`, `chart`, or `tree_grid` blocks to avoid duplicating rows. |
 | `links` | `array` | No | Cross-block linked selection & filter rules (Section 6). |
 | `blocks` | `array` | Yes | Ordered array of 1–128 allowlisted block objects. |
-| `metadata` | `object` | No | Plain JSON metadata (e.g., `space`, `repo`, `commit`, `council_id`, `tags`). Must never contain secrets or credentials. |
+| `metadata` | `object` | No | Plain JSON metadata (e.g., `space`, `repo`, `commit`, `review_id`, `tags`). Must never contain secrets or credentials. |
 
 ### Common Block Properties
 Every block object shares these base fields:
@@ -211,11 +211,11 @@ Unified analytical visualization block backed by `TimeSeriesController` (`ui/com
 ---
 
 ### 3.7 `comparison`
-Backed by `ComparisonMatrixController` / `ComparisonMatrix` (`ui/comparison-matrix.js`, `ui/comparison-matrix-model.js`) for council findings, model benchmarks, and architecture trade-offs.
+Backed by `ComparisonMatrixController` / `ComparisonMatrix` (`ui/comparison-matrix.js`, `ui/comparison-matrix-model.js`) for multi-option reviews, model benchmarks, and architecture trade-offs.
 
 ```json
 {
-  "id": "council-matrix",
+  "id": "option-matrix",
   "type": "comparison",
   "title": "Architecture Options",
   "recommended_option_id": "opt-native",
@@ -639,16 +639,16 @@ All mutations require `if_revision` from a fresh `get`, check `busy()`, verify `
 }
 ```
 
-### Example 2: Council Architecture Decision & Human Approval Artifact
+### Example 2: Architecture Decision & Human Approval Artifact
 
 ```json
 {
   "schema_version": 1,
-  "id": "council-chart-engine-review",
-  "title": "Council Review: Shared Chart Engine",
+  "id": "chart-engine-review",
+  "title": "Architecture Review: Shared Chart Engine",
   "kind": "comparison",
   "updated_at": "2026-12-09T15:10:00Z",
-  "source": { "mode": "snapshot", "label": "Small Council Round 2" },
+  "source": { "mode": "snapshot", "label": "Architecture Review Round 2" },
   "blocks": [
     {
       "id": "decision-tabs",

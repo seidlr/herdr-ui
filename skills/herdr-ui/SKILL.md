@@ -16,7 +16,7 @@ an npm install works until a release exists. Do not substitute `init my-mod` or
 `skill install`: those serve component development and agent discovery.
 
 The installer validates every gallery section, preserves existing terminals and
-sidebars, and opens a native right panel. It works without Herdr Workbench.
+sidebars, and opens a native right panel. No other mods are required.
 `--home` / `HERDR_APP_HOME` selects the destination; `--app` selects an executable.
 A repository link and an npm command should reach this same installer, rather
 than prompting an agent to improvise file copies or layout changes.

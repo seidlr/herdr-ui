@@ -26,7 +26,7 @@ A standalone, shadcn-style **native GPUI component library** and zero-dependency
 </details>
 
 Installing should leave you with a working native component gallery on the right
-of Herdr. **Herdr Workbench is not required.** Existing terminals and sidebars
+of Herdr. **No other mods are required.** Existing terminals and sidebars
 stay in place.
 
 From a repository checkout:
@@ -51,8 +51,8 @@ a custom executable and `--home <dir>` or `$HERDR_APP_HOME` for another window.
 The installer copies the gallery, its toast renderer, and a small native launcher.
 It checks **all six gallery sections** before changing your layout. A compatible
 personal right panel is reused. Shipped layouts get a personal clone; unfamiliar
-layouts keep their existing tree beside a new right panel. No Spaces, Operators,
-Council, provider accounts, or other Workbench components are installed.
+layouts keep their existing tree beside a new right panel. No extra workspace
+mods or provider accounts are installed.
 
 **Ready to explore** is printed only after the running gallery acknowledges a
 fresh request after rendering. If Herdr is closed, the files are installed and
@@ -308,7 +308,7 @@ herdr-app check ./mods/herdr-ui-launcher
 
 - **[skills/herdr-ui/SKILL.md](skills/herdr-ui/SKILL.md)** — Standalone Agent Skill guide for coding agents building Herdr GPUI mods
 - **[RECIPE.md](RECIPE.md)** — Copy-paste recipes for every component tier (Tiers 1–12)
-- **[ROADMAP.md](ROADMAP.md)** — Small Council component, visualization & infrastructure roadmap (Phase 1 & Phase 2 shipped status + Next)
+- **[ROADMAP.md](ROADMAP.md)** — Component, visualization & infrastructure roadmap (Phase 1 & Phase 2 shipped status + Next)
 - **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** — Herdr mod sandbox rules, `theme()` contract, responsive 340–900 px rules, `scopeUI`, data/link/Widget API infrastructure, and companion toast transport
 - **[docs/SCHEMA.md](docs/SCHEMA.md)** — Allowlisted Declarative Interactive Artifact / Dashboard JSON schema specification (`schema_version: 1`)
 

@@ -38,7 +38,7 @@ Every component calls `theme()` from `"herdr"` inside `render(cx)` so light and 
 
 ## 3. Responsive Design Rules (340–900 Logical px)
 
-Herdr's Workbench right panel defaults to **420 logical px**, shrinks to **340 logical px**, and expands to **900 logical px** (or full overlay width). Components must never assume a desktop-wide viewport.
+Herdr's right-side panel defaults to **420 logical px**, shrinks to **340 logical px**, and expands to **900 logical px** (or full overlay width). Components must never assume a desktop-wide viewport.
 
 ### Zoom-Safe Width Measurement
 Always convert `on_size_change` dimensions to logical pixels before computing breakpoints or tooltip bounds:
@@ -143,7 +143,7 @@ Native UI interactions (clicks, selections, filters, hovered/pinned chart points
 
 ## 6. Agent Widget API Protocol
 
-While `workbench.ui.*` provides passive, last-known state inspection, the **Native Widget API** (established in Herdr's Workbench gallery `WIDGET_API.md`, `widget-api.js`, and `widget-api-model.js`) provides **live acknowledged reads and validated mutations** over Herdr's existing local app socket — with no HTTP server, no extra permissions, and no shell execution.
+While `workbench.ui.*` provides passive, last-known state inspection, the **Native Widget API** provides **live acknowledged reads and validated mutations** over Herdr's existing local app socket — with no HTTP server, no extra permissions, and no shell execution.
 
 `herdr-ui` adopts and extends this protocol directly through `WidgetApiController` / `createWidgetApi` (`ui/data-model.js`) and `ArtifactController.dispatchAction` (`ui/artifact-model.js`) so every widget (`DataTable`, `TreeGrid`, `TimelineGantt`, `StructuredForm`, `MasterDetail`, `ComparisonMatrix`, `AnalyticalChart`, `FlowGraph`, and `ArtifactView`) speaks one consistent contract.
 
@@ -218,14 +218,14 @@ Any data-backed widget or artifact block uses `createDataEnvelope` / `DataSource
    - **Auto-expiring toasts (`timeout !== null`):** Routed to `herdr.notify({ title, body, level, timeout, icon?, action? })`.
    - **Persistent toasts (`timeout: null`):** Routed to `herdr.openOverlay({ mod, kind: "window", key: id, width, height, at, props })`, positioned in the bottom-right viewport corner adjusted for `settings().zoom`, and dismissed via `herdr.closeOverlay(id)`.
    - **Companion mod (`mods/herdr-ui-toast/`):** Renders semantic notifications for `info` (`ansi4`), `success` (`ansi2`), `warning` (`ansi3`), and `error` (`ansi1`) with bundled Lucide-style status SVGs (`info.svg`, `success.svg`, `warning.svg`, `error.svg`, `close.svg`), Escape-key dismissal, explicit close button, optional clickable `action` (`herdr.run(action.name, action.args)`), and `alert`/`status` accessibility roles.
-   - Defaults to `mod: "herdr-ui-toast"` and accepts `{ mod: "workbench-toast" }` (or any custom toast mod name) via `config.mod`.
+   - Defaults to `mod: "herdr-ui-toast"` and accepts any custom toast mod name via `config.mod`.
    - All transport calls guard `checking()` so `herdr-app check` never triggers notifications or opens overlay windows.
 
 ## Gallery installation and visibility
 
 `bin/gallery.mjs` owns gallery installation; component copy/sync remains in
 `bin/herdr-ui.mjs`. The installation includes three independent native mods:
-`herdr-ui`, `herdr-ui-toast`, and `herdr-ui-launcher`. No Workbench imports are
+`herdr-ui`, `herdr-ui-toast`, and `herdr-ui-launcher`. No external mod imports are
 needed. Name collisions allocate new names and stamp asset/transport references.
 
 Before installation, each of the six gallery sections and both companion mods
@@ -236,8 +236,8 @@ keeps consumer mods/agent skills separate.
 
 A compatible personal `panel`/`panel-body` composition gets a gallery child.
 Shipped layouts are cloned first. Other layouts retain their tree beside a
-standalone right panel. The launcher supplies native navigation when Workbench's
-panel tabs are absent. Its palette action reveals the same panel. Layout IDs and
+standalone right panel. The launcher supplies native navigation when a layout's
+existing panel tabs are absent. Its palette action reveals the same panel. Layout IDs and
 config are generated on the destination machine.
 
 The CLI distinguishes copied files from an acknowledged rendered view. It sends
