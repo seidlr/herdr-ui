@@ -1,6 +1,15 @@
 # Herdr UI (`herdr-ui`)
 
+[![CI](https://github.com/seidlr/herdr-ui/actions/workflows/ci.yml/badge.svg)](https://github.com/seidlr/herdr-ui/actions/workflows/ci.yml)
+[![Pages](https://github.com/seidlr/herdr-ui/actions/workflows/pages.yml/badge.svg)](https://seidlr.github.io/herdr-ui/)
+[![Live Docs](https://img.shields.io/badge/docs-seidlr.github.io%2Fherdr--ui-2563eb)](https://seidlr.github.io/herdr-ui/)
+[![Agents llms.txt](https://img.shields.io/badge/agents-llms.txt-0f766e)](https://seidlr.github.io/herdr-ui/llms.txt)
+![Zero runtime dependencies](https://img.shields.io/badge/deps-0-16a34a)
+[![License: MIT](https://img.shields.io/badge/license-MIT-64748b)](./LICENSE)
+
 A standalone, shadcn-style **native GPUI component library** and zero-dependency component installer for [Herdr](https://herdr.dev) Desktop mods — **293 named exports** spanning core primitives, forms, data infrastructure, advanced P1 widgets, a unified analytical chart engine, interactive flow graphs, and allowlisted declarative Interactive Artifacts.
+
+> **Live Docs & Agent Endpoints:** **[seidlr.github.io/herdr-ui](https://seidlr.github.io/herdr-ui/)** · [`llms.txt`](https://seidlr.github.io/herdr-ui/llms.txt) · [`llms-full.txt`](https://seidlr.github.io/herdr-ui/llms-full.txt) · [`catalog.json`](https://seidlr.github.io/herdr-ui/catalog.json) · [`SKILL.md`](https://seidlr.github.io/herdr-ui/SKILL.md)
 
 - **Pure native GPUI (`gpui-kit` + `gpui-base` + `herdr`)** — zero HTML/CSS/React/webviews, zero runtime npm dependencies, zero `setTimeout` timers.
 - **Sandbox-safe copy & sync CLI** — Herdr sandboxes every mod inside `~/.config/herdr-app/mods/<name>/` (no cross-mod `../` ES imports). `bin/herdr-ui.mjs` copies only the modules and SVG icons your mod needs into `mods/<your-mod>/ui/`, stamps asset paths, tracks SHA-256 hashes in `manifest.json`, and updates cleanly without clobbering local edits.
@@ -306,6 +315,7 @@ herdr-app check ./mods/herdr-ui-launcher
 
 ## Documentation
 
+- **[Live Docs & Interactive Catalog](https://seidlr.github.io/herdr-ui/)** — Deployed documentation site with [`llms.txt`](https://seidlr.github.io/herdr-ui/llms.txt), [`llms-full.txt`](https://seidlr.github.io/herdr-ui/llms-full.txt), [`catalog.json`](https://seidlr.github.io/herdr-ui/catalog.json), and [`SKILL.md`](https://seidlr.github.io/herdr-ui/SKILL.md)
 - **[skills/herdr-ui/SKILL.md](skills/herdr-ui/SKILL.md)** — Standalone Agent Skill guide for coding agents building Herdr GPUI mods
 - **[RECIPE.md](RECIPE.md)** — Copy-paste recipes for every component tier (Tiers 1–12)
 - **[ROADMAP.md](ROADMAP.md)** — Component, visualization & infrastructure roadmap (Phase 1 & Phase 2 shipped status + Next)
