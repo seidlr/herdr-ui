@@ -172,3 +172,42 @@ test("CLI explains missing Herdr before touching a home directory", t => {
   assert.throws(() => execFileSync(process.execPath, [path.join(ROOT, "bin/herdr-ui.mjs"), "install", "--home", home, "--app", path.join(home, "missing-herdr")], { encoding: "utf8", stdio: "pipe" }), /Herdr was not found/);
   assert.ok(!fs.existsSync(path.join(home, "mods")));
 });
+
+test("remove --dry-run reports planned gallery removal without modifying files", t => {
+  const { home, runtime } = fixture(t);
+  installGallery({ homeDir: home, runtime, noOpen: true });
+  const planned = removeGallery({ homeDir: home, runtime, dryRun: true });
+  assert.equal(planned.status, "planned");
+  assert.match(planned.message, /^Gallery removal planned: \d+ files in /);
+  const cliOut = execFileSync(
+    process.execPath,
+    [path.join(ROOT, "bin/herdr-ui.mjs"), "remove", "--home", home, "--dry-run"],
+    { encoding: "utf8", stdio: "pipe" }
+  );
+  assert.match(cliOut, /^Gallery removal planned: \d+ files in /);
+  assert.doesNotMatch(cliOut, /Gallery installation planned/);
+  assert.ok(fs.existsSync(path.join(home, "mods/herdr-ui/main.js")));
+  assert.ok(fs.existsSync(path.join(home, ".herdr-ui/gallery.json")));
+});
+
+test("shipped layouts succeed when layout.clone materializes the JSON on disk", t => {
+  const { home, runtime, original } = fixture(t, { name: "main" });
+  fs.rmSync(path.join(home, "layouts/main.json"));
+  const baseCall = runtime.call.bind(runtime);
+  runtime.call = args => {
+    if (args[1] === "layout.clone") {
+      const payload = JSON.parse(args[2]);
+      fs.writeFileSync(path.join(home, "layouts", payload.as + ".json"), original);
+      runtime.calls.push(args);
+      return '{"ok":true}';
+    }
+    return baseCall(args);
+  };
+  const result = installGallery({ homeDir: home, runtime });
+  assert.equal(result.ready, true);
+  assert.equal(result.layout, "herdr-ui");
+  assert.ok(!fs.existsSync(path.join(home, "layouts/main.json")));
+  assert.ok(fs.existsSync(path.join(home, "layouts/herdr-ui.json")));
+  assert.equal(removeGallery({ homeDir: home, runtime }).status, "removed");
+  assert.ok(!fs.existsSync(path.join(home, "layouts/herdr-ui.json")));
+});

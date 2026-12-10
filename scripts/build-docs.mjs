@@ -413,12 +413,20 @@ function extractCliMetadata(pkg) {
   };
 
   const commands = commandLines.map((line) => {
-    const parts = line.split(/\s+/);
+    const [rawUsage, inlineDesc = ""] = line.split(/\s{2,}/, 2);
+    const usage = rawUsage.replace(/\s+/g, " ").trim();
+    const parts = usage.split(" ");
     const name = parts[1] === "skill" && parts[2] ? `${parts[1]} ${parts[2]}` : parts[1] || "";
+    const description =
+      name === "update" && parts.length === 2
+        ? "Update the installed gallery in Herdr Desktop while preserving local edits."
+        : name === "update" && parts.length > 2
+          ? "Refresh clean outdated component files in a target mod while preserving local edits."
+          : descriptions[name] || inlineDesc.trim();
     return {
       name,
-      usage: line,
-      description: descriptions[name] || "",
+      usage,
+      description,
     };
   });
 

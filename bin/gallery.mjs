@@ -211,8 +211,6 @@ function activate(home, state, runtime) {
   const status = runtime.status();
   if (!status) return { ready: false, message: "Installed and validated. Open Herdr, then run herdr-ui open." };
   if (!state.integration) {
-    const sourceFile = safePath(home, `layouts/${status.layout}.json`);
-    if (!fs.existsSync(sourceFile)) throw new Error("The current layout file is unavailable; keep the installation and retry herdr-ui open after choosing a local layout.");
     let layoutName = status.layout;
     const originalLayout = status.layout;
     if (["main", "terminals", "win98"].includes(layoutName)) {
@@ -220,7 +218,9 @@ function activate(home, state, runtime) {
       runtime.call(["do", "layout.clone", JSON.stringify({ name: originalLayout, as: layoutName })]);
     }
     const relative = `layouts/${layoutName}.json`;
-    const file = safePath(home, relative), bytes = read(file);
+    const file = safePath(home, relative);
+    if (!fs.existsSync(file)) throw new Error("The current layout file is unavailable; keep the installation and retry herdr-ui open after choosing a local layout.");
+    const bytes = read(file);
     const planned = planLayout(JSON.parse(bytes), state.names, layoutName);
     state.integration = { ...planned.integration, originalLayout, ownedLayout: layoutName !== originalLayout };
     state.files[relative] = { original: state.integration.ownedLayout ? null : bytes.toString("base64"), mode: 0o644, sha256: hash(bytes) };
@@ -274,7 +274,7 @@ export function installGallery({ homeDir, app, force = false, noOpen = false, dr
     if ((current === null ? null : hash(current)) !== meta.sha256 && !force) throw new Error(`Local edits preserved: ${relative}. Review changes or use --force with a backup.`);
     if (!writes.has(relative)) writes.set(relative, null);
   }
-  if (dryRun) return { status: "planned", ready: false, names: state.names, fileCount: writes.size, homeDir: home };
+  if (dryRun) return { status: "planned", ready: false, names: state.names, fileCount: writes.size, homeDir: home, message: `Gallery ${fresh ? "installation" : "update"} planned: ${writes.size} files in ${home}` };
   const checks = validateGallery(runtime, writes, state.names);
   state.validated = checks;
   state.packageVersion = json(path.join(root, "package.json")).version;
@@ -300,7 +300,10 @@ export function removeGallery({ homeDir, app, dryRun = false, runtime: providedR
     const bytes = read(safePath(home, relative));
     if ((bytes === null ? null : hash(bytes)) !== meta.sha256) throw new Error(`Local edits preserved: ${relative}. Restore/review this file before removing the gallery.`);
   }
-  if (dryRun) return { status: "planned", ready: false, fileCount: Object.keys(state.files).length };
+  if (dryRun) {
+    const fileCount = Object.keys(state.files).length;
+    return { status: "planned", ready: false, fileCount, homeDir: home, message: `Gallery removal planned: ${fileCount} files in ${home}` };
+  }
   const runtime = providedRuntime ?? appRuntime(home, app), status = runtime.status();
   if (status && state.integration?.ownedLayout && status.layout === state.integration.layout) runtime.call(["do", "layout.switch", JSON.stringify({ name: state.integration.originalLayout })]);
   const writes = new Map(Object.entries(state.files).map(([relative, meta]) => [relative, meta.original === null ? null : Buffer.from(meta.original, "base64")]));

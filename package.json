@@ -5,16 +5,29 @@
   "type": "module",
   "engines": { "node": ">=22" },
   "license": "MIT",
+  "author": "seidlr",
+  "homepage": "https://seidlr.github.io/herdr-ui/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/seidlr/herdr-ui.git"
+  },
+  "bugs": {
+    "url": "https://github.com/seidlr/herdr-ui/issues"
+  },
   "bin": {
     "herdr-ui": "./bin/herdr-ui.mjs"
   },
   "files": [
     "bin/",
     "mods/",
+    "!mods/herdr-ui/tests/**",
     "skills/",
+    "docs/ARCHITECTURE.md",
+    "docs/SCHEMA.md",
     "LICENSE",
     "README.md",
-    "RECIPE.md"
+    "RECIPE.md",
+    "ROADMAP.md"
   ],
   "scripts": {
     "test": "node --test mods/herdr-ui/tests/*.test.mjs",

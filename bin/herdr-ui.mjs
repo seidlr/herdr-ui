@@ -973,7 +973,8 @@ export function runCli(argv = process.argv.slice(2)) {
     const result = operation({ homeDir, app: flags.app, force: flags.force, noOpen: flags.noOpen, dryRun: flags.dryRun });
     if (flags.json) console.log(JSON.stringify(result, null, 2));
     else {
-      console.log(result.message ?? `Gallery installation planned: ${result.fileCount} files in ${homeDir}`);
+      const plannedLabel = command === "remove" ? "removal" : command === "update" ? "update" : "installation";
+      console.log(result.message ?? `Gallery ${plannedLabel} planned: ${result.fileCount} files in ${homeDir}`);
       if (result.checks) console.log(`Validated ${result.checks.length} native views, including all six gallery sections.`);
       if (result.layout) console.log(`Layout: ${result.layout}`);
       if (result.backup) console.log(`Backup: ${result.backup}`);

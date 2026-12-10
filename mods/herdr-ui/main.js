@@ -585,20 +585,7 @@ export default class HerdrUIShowcase extends View {
     this.activeCrumb = "Components";
     this.lastEvent = "Ready — interact with any component or open the Command Palette.";
 
-    // Form demo state
-    this.nameInput = this.ui.track(
-      InputState.new({ placeholder: "e.g. workspace-metrics", value: "herdr-metrics" })
-    );
-    this.notesInput = this.ui.track(
-      TextareaState.new({
-        placeholder: "Describe what your mod displays…",
-        value: "Tracks live builds, latencies, and operator health in a native GPUI panel.",
-        rows: 3,
-      })
-    );
-    this.nameInput.on("change", (_e, cx) => cx.notify());
-    this.notesInput.on("change", (_e, cx) => cx.notify());
-
+    // Form demo scalar state (controllers initialized lazily on first visit to Forms tab)
     this.autoRefresh = true;
     this.exposeStateToggle = true;
     this.themeDensity = "comfortable";
@@ -608,32 +595,13 @@ export default class HerdrUIShowcase extends View {
     this.toasts = new ToastCenter("herdr-ui-showcase", createToastTransport());
     this.toastCount = 0;
 
-    // Async state & notification inbox demos (Phase 2 cross-cutting infra)
+    // Async state, inbox, chart & flow scalar state (controllers initialized lazily per tab)
     this.asyncDemoStatus = "ready";
-    this.inboxCtrl = new NotificationInboxController({ maxItems: 20 });
-    this.inboxCtrl.push({
-      id: "n-1",
-      title: "Registry sync complete",
-      body: "All Phase 2 components indexed with zero ../ imports.",
-      level: "success",
-      source: "herdr-ui",
-    });
-    this.inboxCtrl.push({
-      id: "n-2",
-      title: "Canary p95 elevated in us-east-1",
-      body: "Search Indexer segment compaction increased tail latency to 142ms.",
-      level: "warning",
-      source: "telemetry",
-    });
-    this.inboxCtrl.push({
-      id: "n-3",
-      title: "Schema validator ready",
-      body: "Allowlisted 13 artifact block types active.",
-      level: "info",
-      source: "artifact",
-    });
     this.inboxLevel = "all";
     this.inboxUnreadOnly = false;
+    this.analyticalChartType = "bar";
+    this.flowReadOnly = false;
+    this.initializedTabs = new Set();
 
     // Tab strip
     const validTabs = ["primitives", "forms", "data", "widgets", "flow", "quickstart"];
@@ -649,6 +617,7 @@ export default class HerdrUIShowcase extends View {
         accessibilityLabel: "Herdr UI showcase sections",
         items: GALLERY_SECTIONS,
         onChange: (nextTab, cx) => {
+          this.ensureTabInit(nextTab, cx);
           this.pageScroll.scroll_to_item(0);
           this.lastEvent = `Switched to tab: ${nextTab}`;
           this.rememberSection();
@@ -666,6 +635,7 @@ export default class HerdrUIShowcase extends View {
         value: initialTab,
         options: this.tabs.items.map(item => ({ value: item.id, label: item.label, icon: item.icon })),
         onChange: (value, cx) => {
+          this.ensureTabInit(value, cx);
           this.tabs.setValue(value, cx);
           this.pageScroll.scroll_to_item(0);
           this.lastEvent = `Switched to tab: ${value}`;
@@ -697,111 +667,6 @@ export default class HerdrUIShowcase extends View {
       }
     });
 
-    // Form controllers
-    this.selectCtrl = this.ui.use(
-      new SelectController(),
-      {
-        id: "showcase-select",
-        label: "Target environment",
-        placeholder: "Pick an environment…",
-        value: "staging",
-        options: [
-          { value: "local", label: "Local Sandbox", description: "Fast hot reload", icon: "settings" },
-          { value: "staging", label: "Staging Cluster", description: "Canary telemetry", icon: "activity" },
-          { value: "production", label: "Production", description: "Read-only mirror", icon: "alert" },
-          { divider: true },
-          { value: "archived", label: "Legacy (disabled)", disabled: true },
-        ],
-        onChange: (val, cx) => {
-          this.lastEvent = `Select changed to "${val}"`;
-          cx.notify();
-        },
-      },
-      cx
-    );
-
-    this.comboboxCtrl = this.ui.use(
-      new ComboboxController(),
-      {
-        id: "showcase-combobox",
-        label: "Registry component",
-        placeholder: "Search components…",
-        searchPlaceholder: "Filter by name or description…",
-        value: "table",
-        options: [
-          { value: "core", label: "core", description: "Buttons, Badges, Cards, Alerts, KPIs", icon: "layers" },
-          { value: "forms", label: "forms", description: "Inputs, Pickers, FilterBar, Dialogs", icon: "edit" },
-          { value: "table", label: "table", description: "Multi-instance DataTableController", icon: "filter" },
-          { value: "chart", label: "chart", description: "TimeSeriesController with zoom", icon: "activity" },
-          { value: "sparkline", label: "sparkline", description: "10 inline micro-chart types", icon: "inspect" },
-          { value: "tabs", label: "tabs", description: "Keyboard-accessible TabStrip", icon: "layers" },
-          { value: "toasts", label: "toasts", description: "Scoped ToastCenter transport", icon: "message" },
-          { value: "command-palette", label: "command-palette", description: "Searchable command menu", icon: "search" },
-        ],
-        onChange: (val, cx) => {
-          this.lastEvent = `Combobox picked "${val}"`;
-          cx.notify();
-        },
-      },
-      cx
-    );
-
-    this.dropdownCtrl = this.ui.use(
-      new DropdownMenuController(),
-      {
-        id: "showcase-dropdown",
-        label: "Actions",
-        icon: "more",
-        variant: "outline",
-        items: [
-          { id: "refresh", label: "Refresh metrics", icon: "activity", shortcut: "⌘R" },
-          { id: "inspect", label: "Copy CLI command", icon: "layers", shortcut: "⌘C" },
-          { id: "settings", label: "Panel preferences", icon: "settings" },
-          { divider: true },
-          { id: "disabled-item", label: "Export CSV (unavailable)", disabled: true },
-          { id: "reset", label: "Reset demo state", icon: "undo", destructive: true },
-        ],
-        onSelect: (key, cx) => {
-          if (key === "reset") {
-            this.resetDemo(cx);
-            return;
-          }
-          if (key === "inspect") {
-            cx.write_to_clipboard("npx herdr-ui init my-mod");
-          }
-          this.lastEvent = `Dropdown action: ${key}`;
-          cx.notify();
-        },
-      },
-      cx
-    );
-
-    this.filterBarCtrl = this.ui.use(
-      new FilterBarController(),
-      {
-        id: "showcase-filter-bar",
-        placeholder: "Filter registry items…",
-        activeFilter: "all",
-        filters: [
-          { value: "all", label: "All", count: 8 },
-          { value: "primitives", label: "Primitives", count: 3 },
-          { value: "data", label: "Data", count: 3 },
-          { value: "overlays", label: "Overlays", count: 2 },
-        ],
-        sortOptions: [
-          { value: "popular", label: "Sort: Popular" },
-          { value: "name", label: "Sort: A–Z" },
-          { value: "deps", label: "Sort: Fewest deps" },
-        ],
-        sortValue: "popular",
-        onChange: (next, cx) => {
-          this.lastEvent = `FilterBar → query="${next.query}", filter=${next.filter}, sort=${next.sort}`;
-          cx.notify();
-        },
-      },
-      cx
-    );
-
     // Command palette (accessible in header & Forms tab)
     this.paletteCtrl = this.ui.use(
       new CommandPaletteController(),
@@ -827,325 +692,479 @@ export default class HerdrUIShowcase extends View {
       cx
     );
 
-    // Sparkline controllers (KPI card + Data & Charts gallery strip)
-    this.kpiSpark = this.ui.use(
-      new SparklineController(),
-      {
-        id: "kpi-latency-spark",
-        type: "area",
-        values: [32, 29, 34, 27, 25, 28, 22, 21, 19],
-        color: "ansi2",
-        height: 36,
-        suffix: " ms",
-      },
-      cx
-    );
+    // Lazily initialize only the active tab's controllers to stay well within QuickJS check budgets
+    this.ensureTabInit(initialTab, cx);
+  }
 
-    this.demoSparks = [
-      {
-        title: "Line (min/max)",
-        ctrl: this.ui.use(
-          new SparklineController(),
-          {
-            id: "spark-line",
-            type: "line",
-            values: [12, 18, 15, 24, 19, 28, 22, 26],
-            showMinMax: true,
-            normalRange: [14, 24],
-            color: "ansi4",
-            height: 38,
-          },
-          cx
-        ),
-      },
-      {
-        title: "Columns ±",
-        ctrl: this.ui.use(
-          new SparklineController(),
-          {
-            id: "spark-column",
-            type: "column",
-            values: [6, 10, -4, 12, -7, 15, 8, -2],
-            color: "ansi6",
-            height: 38,
-          },
-          cx
-        ),
-      },
-      {
-        title: "Win / Loss",
-        ctrl: this.ui.use(
-          new SparklineController(),
-          {
-            id: "spark-winloss",
-            type: "winLoss",
-            values: [1, 1, -1, 1, 0, 1, -1, 1, 1],
-            valueFormat: "outcome",
-            height: 38,
-          },
-          cx
-        ),
-      },
-      {
-        title: "Bullet Target",
-        ctrl: this.ui.use(
-          new SparklineController(),
-          {
-            id: "spark-bullet",
-            type: "bullet",
-            values: { value: 78, target: 85, ranges: [50, 80, 100] },
-            valueFormat: "percent",
-            color: "ansi2",
-            height: 38,
-          },
-          cx
-        ),
-      },
-    ];
+  ensureTabInit(tabId, cx) {
+    if (this.initializedTabs.has(tabId)) return;
+    this.initializedTabs.add(tabId);
 
-    // TWO coexisting DataTableController instances (proving zero ID/scope collisions)
-    this.servicesTable = this.ui.use(
-      new DataTableController(),
-      {
-        id: "services-table",
-        title: "Services Health (Table Instance #1)",
-        subtitle: "Custom status filters + inline sparkline column + expandable rows",
-        placeholder: "Search services or regions…",
-        rows: makeServicesRows(),
-        searchKeys: ["region"],
-        statusFilters: [
-          { value: "all", label: "All" },
-          { value: "healthy", label: "Healthy" },
-          { value: "degraded", label: "Degraded" },
-          { value: "offline", label: "Offline" },
-        ],
-        pageSize: 5,
-        aggregates: { duration: "avg" },
-        exportable: true,
-        columns: [
-          { key: "name", label: "Service", width: 150, min: 110 },
-          { key: "region", label: "Region", width: 110, min: 90 },
-          {
-            key: "latency",
-            label: "Latency trend",
-            type: "sparkline",
-            width: 120,
-            min: 95,
-            sparkline: { type: "line", sortBy: "last", showMinMax: true, suffix: " ms", color: "ansi4" },
-          },
-          { key: "status", label: "Status", type: "status", width: 100, min: 85 },
-          { key: "duration", label: "P95", type: "duration", width: 80, min: 70 },
-        ],
-        onRowClick: (row, cx) => {
-          this.lastEvent = `Table #1 clicked service: ${row.name}`;
-          cx.notify();
+    if (tabId === "primitives") {
+      this.kpiSpark = this.ui.use(
+        new SparklineController(),
+        {
+          id: "kpi-latency-spark",
+          type: "area",
+          values: [32, 29, 34, 27, 25, 28, 22, 21, 19],
+          color: "ansi2",
+          height: 36,
+          suffix: " ms",
         },
-      },
-      cx
-    );
+        cx
+      );
+      return;
+    }
 
-    this.deploymentsTable = this.ui.use(
-      new DataTableController(),
-      {
-        id: "deployments-table",
-        title: "Recent Deployments (Table Instance #2)",
-        subtitle: "Independent search, sorting, selection & filter state on the same view",
-        placeholder: "Search releases, envs, authors…",
-        rows: makeDeploymentsRows(),
-        searchKeys: ["author", "env"],
-        statusFilters: [
-          { value: "all", label: "All" },
-          { value: "deployed", label: "Deployed" },
-          { value: "running", label: "Running" },
-          { value: "rolled_back", label: "Rolled back" },
-        ],
-        pageSize: 5,
-        aggregates: { duration: "avg" },
-        exportable: true,
-        columns: [
-          { key: "release", label: "Release", width: 145, min: 110 },
-          { key: "env", label: "Environment", width: 105, min: 85 },
-          {
-            key: "status",
-            label: "State",
-            type: "status",
-            width: 115,
-            min: 90,
-            statusLabels: { deployed: "Deployed", running: "Running", rolled_back: "Rolled back" },
+    if (tabId === "forms") {
+      this.nameInput = this.ui.track(
+        InputState.new({ placeholder: "e.g. workspace-metrics", value: "herdr-metrics" })
+      );
+      this.notesInput = this.ui.track(
+        TextareaState.new({
+          placeholder: "Describe what your mod displays…",
+          value: "Tracks live builds, latencies, and operator health in a native GPUI panel.",
+          rows: 3,
+        })
+      );
+      this.nameInput.on("change", (_e, nextCx) => nextCx.notify());
+      this.notesInput.on("change", (_e, nextCx) => nextCx.notify());
+
+      this.selectCtrl = this.ui.use(
+        new SelectController(),
+        {
+          id: "showcase-select",
+          label: "Target environment",
+          placeholder: "Pick an environment…",
+          value: "staging",
+          options: [
+            { value: "local", label: "Local Sandbox", description: "Fast hot reload", icon: "settings" },
+            { value: "staging", label: "Staging Cluster", description: "Canary telemetry", icon: "activity" },
+            { value: "production", label: "Production", description: "Read-only mirror", icon: "alert" },
+            { divider: true },
+            { value: "archived", label: "Legacy (disabled)", disabled: true },
+          ],
+          onChange: (val, nextCx) => {
+            this.lastEvent = `Select changed to "${val}"`;
+            nextCx.notify();
           },
-          { key: "duration", label: "Rollout", type: "duration", width: 85, min: 70 },
-          { key: "author", label: "Author", width: 95, min: 75 },
-        ],
-        onRowClick: (row, cx) => {
-          this.lastEvent = `Table #2 clicked release: ${row.release}`;
-          cx.notify();
         },
-      },
-      cx
-    );
+        cx
+      );
 
-    // TWO coexisting TimeSeriesController instances (proving zero ID/scope collisions)
-    this.latencyChart = this.ui.use(
-      new TimeSeriesController(),
-      {
-        id: "api-latency-chart",
-        title: "API Latency (Chart Instance #1)",
-        subtitle: "Auto-computed domain · hover, drag-to-zoom, or use ←/→ keys",
-        data: makeLatencySeries(),
-        series: [
-          { id: "p50", name: "p50", color: "ansi4" },
-          { id: "p99", name: "p99", color: "ansi5" },
-        ],
-        domain: null,
-        unit: " ms",
-        ranges: [15, 30, 60],
-        defaultRange: 30,
-        defaultMode: "area",
-      },
-      cx
-    );
-
-    this.throughputChart = this.ui.use(
-      new TimeSeriesController(),
-      {
-        id: "throughput-chart",
-        title: "Request Throughput (Chart Instance #2)",
-        subtitle: "Independent range, legend toggles, brush zoom & hover state",
-        data: makeThroughputSeries(),
-        series: [
-          { id: "ingress", name: "Ingress", color: "ansi2" },
-          { id: "egress", name: "Egress", color: "ansi6" },
-        ],
-        domain: null,
-        unit: " req/s",
-        ranges: [15, 30, 60],
-        defaultRange: 60,
-        defaultMode: "line",
-      },
-      cx
-    );
-
-    // Unified AnalyticalChart controller (Phase 2 P1)
-    this.analyticalChartType = "bar";
-    this.analyticalChart = this.ui.use(
-      new ChartController(),
-      makeAnalyticalChartConfig(this.analyticalChartType),
-      cx
-    );
-
-    // Phase 2 P1 Advanced Widgets
-    this.treeGridCtrl = this.ui.use(
-      new TreeGridController(),
-      {
-        id: "showcase-tree-grid",
-        title: "TreeGridController — Hierarchical Execution Tree",
-        subtitle: "Expand/collapse branches, search, sort & keyboard navigation",
-        columns: [
-          { key: "name", label: "Task / Node", width: 200 },
-          { key: "status", label: "Status", type: "status", width: 96 },
-          { key: "duration", label: "Elapsed", type: "duration", width: 84 },
-          { key: "owner", label: "Owner", width: 96 },
-        ],
-        nodes: makeShowcaseTreeNodes(),
-        maxHeight: 280,
-        onSelect: (node, nextCx) => {
-          this.lastEvent = `TreeGrid selected: ${node?.cells?.name ?? node?.id}`;
-          nextCx?.notify();
+      this.comboboxCtrl = this.ui.use(
+        new ComboboxController(),
+        {
+          id: "showcase-combobox",
+          label: "Registry component",
+          placeholder: "Search components…",
+          searchPlaceholder: "Filter by name or description…",
+          value: "table",
+          options: [
+            { value: "core", label: "core", description: "Buttons, Badges, Cards, Alerts, KPIs", icon: "layers" },
+            { value: "forms", label: "forms", description: "Inputs, Pickers, FilterBar, Dialogs", icon: "edit" },
+            { value: "table", label: "table", description: "Multi-instance DataTableController", icon: "filter" },
+            { value: "chart", label: "chart", description: "TimeSeriesController with zoom", icon: "activity" },
+            { value: "sparkline", label: "sparkline", description: "10 inline micro-chart types", icon: "inspect" },
+            { value: "tabs", label: "tabs", description: "Keyboard-accessible TabStrip", icon: "layers" },
+            { value: "toasts", label: "toasts", description: "Scoped ToastCenter transport", icon: "message" },
+            { value: "command-palette", label: "command-palette", description: "Searchable command menu", icon: "search" },
+          ],
+          onChange: (val, nextCx) => {
+            this.lastEvent = `Combobox picked "${val}"`;
+            nextCx.notify();
+          },
         },
-      },
-      cx
-    );
+        cx
+      );
 
-    const ganttData = makeShowcaseGanttData();
-    this.ganttCtrl = this.ui.use(
-      new TimelineGanttController(),
-      {
-        id: "showcase-gantt",
-        title: "TimelineGanttController — Parallel Execution Timeline",
-        subtitle: "Zoom/pan time window, status filter pills, milestones & bar inspector",
-        tracks: ganttData.tracks,
-        items: ganttData.items,
-        milestones: ganttData.milestones,
-        maxHeight: 280,
-        onSelect: (item, nextCx) => {
-          this.lastEvent = `Timeline selected: ${item?.label ?? item?.id}`;
-          nextCx?.notify();
+      this.dropdownCtrl = this.ui.use(
+        new DropdownMenuController(),
+        {
+          id: "showcase-dropdown",
+          label: "Actions",
+          icon: "more",
+          variant: "outline",
+          items: [
+            { id: "refresh", label: "Refresh metrics", icon: "activity", shortcut: "⌘R" },
+            { id: "inspect", label: "Copy CLI command", icon: "layers", shortcut: "⌘C" },
+            { id: "settings", label: "Panel preferences", icon: "settings" },
+            { divider: true },
+            { id: "disabled-item", label: "Export CSV (unavailable)", disabled: true },
+            { id: "reset", label: "Reset demo state", icon: "undo", destructive: true },
+          ],
+          onSelect: (key, nextCx) => {
+            if (key === "reset") {
+              this.resetDemo(nextCx);
+              return;
+            }
+            if (key === "inspect") {
+              nextCx.write_to_clipboard("npx herdr-ui init my-mod");
+            }
+            this.lastEvent = `Dropdown action: ${key}`;
+            nextCx.notify();
+          },
         },
-      },
-      cx
-    );
+        cx
+      );
 
-    this.structuredFormCtrl = this.ui.use(
-      new StructuredFormController(),
-      {
-        id: "showcase-structured-form",
-        schema: makeShowcaseStructuredFormSchema(),
-        showDiffSummary: true,
-        onSubmit: (values, nextCx) => {
-          this.lastEvent = `StructuredForm submitted for ${values.service_name} (${values.env})`;
-          nextCx?.notify();
+      this.filterBarCtrl = this.ui.use(
+        new FilterBarController(),
+        {
+          id: "showcase-filter-bar",
+          placeholder: "Filter registry items…",
+          activeFilter: "all",
+          filters: [
+            { value: "all", label: "All", count: 8 },
+            { value: "primitives", label: "Primitives", count: 3 },
+            { value: "data", label: "Data", count: 3 },
+            { value: "overlays", label: "Overlays", count: 2 },
+          ],
+          sortOptions: [
+            { value: "popular", label: "Sort: Popular" },
+            { value: "name", label: "Sort: A–Z" },
+            { value: "deps", label: "Sort: Fewest deps" },
+          ],
+          sortValue: "popular",
+          onChange: (next, nextCx) => {
+            this.lastEvent = `FilterBar → query="${next.query}", filter=${next.filter}, sort=${next.sort}`;
+            nextCx.notify();
+          },
         },
-      },
-      cx
-    );
+        cx
+      );
+      return;
+    }
 
-    const mdData = makeShowcaseMasterDetailData();
-    this.masterDetailCtrl = this.ui.use(
-      new MasterDetailController(),
-      {
-        id: "showcase-master-detail",
-        title: "MasterDetailController — Service Inspector",
-        subtitle: "Split pane above 640px, stacked list/detail on narrow right panels",
-        records: mdData.records,
-        detailFields: mdData.detailFields,
-        selectedId: "svc-gateway",
-        height: 300,
-      },
-      cx
-    );
+    if (tabId === "data") {
+      this.inboxCtrl = new NotificationInboxController({ maxItems: 20 });
+      this.inboxCtrl.push({
+        id: "n-1",
+        title: "Registry sync complete",
+        body: "All Phase 2 components indexed with zero ../ imports.",
+        level: "success",
+        source: "herdr-ui",
+      });
+      this.inboxCtrl.push({
+        id: "n-2",
+        title: "Canary p95 elevated in us-east-1",
+        body: "Search Indexer segment compaction increased tail latency to 142ms.",
+        level: "warning",
+        source: "telemetry",
+      });
+      this.inboxCtrl.push({
+        id: "n-3",
+        title: "Schema validator ready",
+        body: "Allowlisted 13 artifact block types active.",
+        level: "info",
+        source: "artifact",
+      });
 
-    const cmpData = makeShowcaseComparisonData();
-    this.comparisonCtrl = this.ui.use(
-      new ComparisonMatrixController(),
-      {
-        id: "showcase-comparison",
-        title: "ComparisonMatrixController — Rendering Architecture Matrix",
-        subtitle: "Weighted option scores, disagreement detection & expandable evidence",
-        ...cmpData,
-      },
-      cx
-    );
+      this.demoSparks = [
+        {
+          title: "Line (min/max)",
+          ctrl: this.ui.use(
+            new SparklineController(),
+            {
+              id: "spark-line",
+              type: "line",
+              values: [12, 18, 15, 24, 19, 28, 22, 26],
+              showMinMax: true,
+              normalRange: [14, 24],
+              color: "ansi4",
+              height: 38,
+            },
+            cx
+          ),
+        },
+        {
+          title: "Columns ±",
+          ctrl: this.ui.use(
+            new SparklineController(),
+            {
+              id: "spark-column",
+              type: "column",
+              values: [6, 10, -4, 12, -7, 15, 8, -2],
+              color: "ansi6",
+              height: 38,
+            },
+            cx
+          ),
+        },
+        {
+          title: "Win / Loss",
+          ctrl: this.ui.use(
+            new SparklineController(),
+            {
+              id: "spark-winloss",
+              type: "winLoss",
+              values: [1, 1, -1, 1, 0, 1, -1, 1, 1],
+              valueFormat: "outcome",
+              height: 38,
+            },
+            cx
+          ),
+        },
+        {
+          title: "Bullet Target",
+          ctrl: this.ui.use(
+            new SparklineController(),
+            {
+              id: "spark-bullet",
+              type: "bullet",
+              values: { value: 78, target: 85, ranges: [50, 80, 100] },
+              valueFormat: "percent",
+              color: "ansi2",
+              height: 38,
+            },
+            cx
+          ),
+        },
+      ];
 
-    // Phase 2 P2 Flow / Graph & P0 Declarative Artifact
-    this.flowReadOnly = false;
-    this.flowCtrl = this.ui.use(
-      new FlowGraphController(),
-      {
-        id: "showcase-flow",
-        graph: sampleFlow(),
-        height: 340,
-        readOnly: this.flowReadOnly,
-        onSelect: (sel, nextCx) => {
-          if (sel?.nodeId) {
-            this.lastEvent = `Flow selected node: ${sel.nodeId}`;
+      this.servicesTable = this.ui.use(
+        new DataTableController(),
+        {
+          id: "services-table",
+          title: "Services Health (Table Instance #1)",
+          subtitle: "Custom status filters + inline sparkline column + expandable rows",
+          placeholder: "Search services or regions…",
+          rows: makeServicesRows(),
+          searchKeys: ["region"],
+          statusFilters: [
+            { value: "all", label: "All" },
+            { value: "healthy", label: "Healthy" },
+            { value: "degraded", label: "Degraded" },
+            { value: "offline", label: "Offline" },
+          ],
+          pageSize: 5,
+          aggregates: { duration: "avg" },
+          exportable: true,
+          columns: [
+            { key: "name", label: "Service", width: 150, min: 110 },
+            { key: "region", label: "Region", width: 110, min: 90 },
+            {
+              key: "latency",
+              label: "Latency trend",
+              type: "sparkline",
+              width: 120,
+              min: 95,
+              sparkline: { type: "line", sortBy: "last", showMinMax: true, suffix: " ms", color: "ansi4" },
+            },
+            { key: "status", label: "Status", type: "status", width: 100, min: 85 },
+            { key: "duration", label: "P95", type: "duration", width: 80, min: 70 },
+          ],
+          onRowClick: (row, nextCx) => {
+            this.lastEvent = `Table #1 clicked service: ${row.name}`;
+            nextCx.notify();
+          },
+        },
+        cx
+      );
+
+      this.deploymentsTable = this.ui.use(
+        new DataTableController(),
+        {
+          id: "deployments-table",
+          title: "Recent Deployments (Table Instance #2)",
+          subtitle: "Independent search, sorting, selection & filter state on the same view",
+          placeholder: "Search releases, envs, authors…",
+          rows: makeDeploymentsRows(),
+          searchKeys: ["author", "env"],
+          statusFilters: [
+            { value: "all", label: "All" },
+            { value: "deployed", label: "Deployed" },
+            { value: "running", label: "Running" },
+            { value: "rolled_back", label: "Rolled back" },
+          ],
+          pageSize: 5,
+          aggregates: { duration: "avg" },
+          exportable: true,
+          columns: [
+            { key: "release", label: "Release", width: 145, min: 110 },
+            { key: "env", label: "Environment", width: 105, min: 85 },
+            {
+              key: "status",
+              label: "State",
+              type: "status",
+              width: 115,
+              min: 90,
+              statusLabels: { deployed: "Deployed", running: "Running", rolled_back: "Rolled back" },
+            },
+            { key: "duration", label: "Rollout", type: "duration", width: 85, min: 70 },
+            { key: "author", label: "Author", width: 95, min: 75 },
+          ],
+          onRowClick: (row, nextCx) => {
+            this.lastEvent = `Table #2 clicked release: ${row.release}`;
+            nextCx.notify();
+          },
+        },
+        cx
+      );
+
+      this.latencyChart = this.ui.use(
+        new TimeSeriesController(),
+        {
+          id: "api-latency-chart",
+          title: "API Latency (Chart Instance #1)",
+          subtitle: "Auto-computed domain · hover, drag-to-zoom, or use ←/→ keys",
+          data: makeLatencySeries(),
+          series: [
+            { id: "p50", name: "p50", color: "ansi4" },
+            { id: "p99", name: "p99", color: "ansi5" },
+          ],
+          domain: null,
+          unit: " ms",
+          ranges: [15, 30, 60],
+          defaultRange: 30,
+          defaultMode: "area",
+        },
+        cx
+      );
+
+      this.throughputChart = this.ui.use(
+        new TimeSeriesController(),
+        {
+          id: "throughput-chart",
+          title: "Request Throughput (Chart Instance #2)",
+          subtitle: "Independent range, legend toggles, brush zoom & hover state",
+          data: makeThroughputSeries(),
+          series: [
+            { id: "ingress", name: "Ingress", color: "ansi2" },
+            { id: "egress", name: "Egress", color: "ansi6" },
+          ],
+          domain: null,
+          unit: " req/s",
+          ranges: [15, 30, 60],
+          defaultRange: 60,
+          defaultMode: "line",
+        },
+        cx
+      );
+
+      this.analyticalChart = this.ui.use(
+        new ChartController(),
+        makeAnalyticalChartConfig(this.analyticalChartType),
+        cx
+      );
+      return;
+    }
+
+    if (tabId === "widgets") {
+      this.treeGridCtrl = this.ui.use(
+        new TreeGridController(),
+        {
+          id: "showcase-tree-grid",
+          title: "TreeGridController — Hierarchical Execution Tree",
+          subtitle: "Expand/collapse branches, search, sort & keyboard navigation",
+          columns: [
+            { key: "name", label: "Task / Node", width: 200 },
+            { key: "status", label: "Status", type: "status", width: 96 },
+            { key: "duration", label: "Elapsed", type: "duration", width: 84 },
+            { key: "owner", label: "Owner", width: 96 },
+          ],
+          nodes: makeShowcaseTreeNodes(),
+          maxHeight: 280,
+          onSelect: (node, nextCx) => {
+            this.lastEvent = `TreeGrid selected: ${node?.cells?.name ?? node?.id}`;
             nextCx?.notify();
-          }
+          },
         },
-      },
-      cx
-    );
+        cx
+      );
 
-    this.artifactHost = this.ui.use(
-      new ArtifactHost(),
-      {
-        id: "showcase-artifact",
-        document: makeShowcaseArtifactDocument(),
-        strict: false,
-        allowUnknownBlocks: true,
-        width: 680,
-      },
-      cx
-    );
+      const ganttData = makeShowcaseGanttData();
+      this.ganttCtrl = this.ui.use(
+        new TimelineGanttController(),
+        {
+          id: "showcase-gantt",
+          title: "TimelineGanttController — Parallel Execution Timeline",
+          subtitle: "Zoom/pan time window, status filter pills, milestones & bar inspector",
+          tracks: ganttData.tracks,
+          items: ganttData.items,
+          milestones: ganttData.milestones,
+          maxHeight: 280,
+          onSelect: (item, nextCx) => {
+            this.lastEvent = `Timeline selected: ${item?.label ?? item?.id}`;
+            nextCx?.notify();
+          },
+        },
+        cx
+      );
+
+      this.structuredFormCtrl = this.ui.use(
+        new StructuredFormController(),
+        {
+          id: "showcase-structured-form",
+          schema: makeShowcaseStructuredFormSchema(),
+          showDiffSummary: true,
+          onSubmit: (values, nextCx) => {
+            this.lastEvent = `StructuredForm submitted for ${values.service_name} (${values.env})`;
+            nextCx?.notify();
+          },
+        },
+        cx
+      );
+
+      const mdData = makeShowcaseMasterDetailData();
+      this.masterDetailCtrl = this.ui.use(
+        new MasterDetailController(),
+        {
+          id: "showcase-master-detail",
+          title: "MasterDetailController — Service Inspector",
+          subtitle: "Split pane above 640px, stacked list/detail on narrow right panels",
+          records: mdData.records,
+          detailFields: mdData.detailFields,
+          selectedId: "svc-gateway",
+          height: 300,
+        },
+        cx
+      );
+
+      const cmpData = makeShowcaseComparisonData();
+      this.comparisonCtrl = this.ui.use(
+        new ComparisonMatrixController(),
+        {
+          id: "showcase-comparison",
+          title: "ComparisonMatrixController — Rendering Architecture Matrix",
+          subtitle: "Weighted option scores, disagreement detection & expandable evidence",
+          ...cmpData,
+        },
+        cx
+      );
+      return;
+    }
+
+    if (tabId === "flow") {
+      this.flowCtrl = this.ui.use(
+        new FlowGraphController(),
+        {
+          id: "showcase-flow",
+          graph: sampleFlow(),
+          height: 340,
+          readOnly: this.flowReadOnly,
+          onSelect: (sel, nextCx) => {
+            if (sel?.nodeId) {
+              this.lastEvent = `Flow selected node: ${sel.nodeId}`;
+              nextCx?.notify();
+            }
+          },
+        },
+        cx
+      );
+
+      this.artifactHost = this.ui.use(
+        new ArtifactHost(),
+        {
+          id: "showcase-artifact",
+          document: makeShowcaseArtifactDocument(),
+          strict: false,
+          allowUnknownBlocks: true,
+          width: 680,
+        },
+        cx
+      );
+    }
   }
 
   update(props) {
@@ -1188,12 +1207,12 @@ export default class HerdrUIShowcase extends View {
     this.exposeStateToggle = true;
     this.themeDensity = "comfortable";
     this.viewMode = "grid";
-    this.nameInput.set_value("herdr-metrics");
-    this.filterBarCtrl.clear(cx);
-    this.servicesTable.update({ action: "reset" });
-    this.deploymentsTable.update({ action: "reset" });
-    this.latencyChart.update({ action: "reset" });
-    this.throughputChart.update({ action: "reset" });
+    this.nameInput?.set_value("herdr-metrics");
+    this.filterBarCtrl?.clear(cx);
+    this.servicesTable?.update({ action: "reset" });
+    this.deploymentsTable?.update({ action: "reset" });
+    this.latencyChart?.update({ action: "reset" });
+    this.throughputChart?.update({ action: "reset" });
     this.lastEvent = "Showcase state reset to defaults.";
     cx?.notify();
   }
@@ -1202,7 +1221,7 @@ export default class HerdrUIShowcase extends View {
     if (checking()) return;
     this.toastCount += 1;
     const copy = {
-      info: { title: "Registry synced", description: "8 components checked against local manifest." },
+      info: { title: "Registry synced", description: "17 components checked against local manifest." },
       success: { title: "Component installed", description: "Added table, chart, forms & toasts to ui/." },
       warning: { title: "Local edit detected", description: "ui/core.js has local changes; preserved on update." },
       error: { title: "Check failed", description: "Sample error toast demonstrating semantic styling." },
@@ -1253,8 +1272,8 @@ export default class HerdrUIShowcase extends View {
           .child(
             KeyValue([
               { label: "Active tab", value: this.tabs.value },
-              { label: "Environment", value: this.selectCtrl.value ?? "—" },
-              { label: "Selected component", value: this.comboboxCtrl.value ?? "—" },
+              { label: "Environment", value: this.selectCtrl?.value ?? "staging" },
+              { label: "Selected component", value: this.comboboxCtrl?.value ?? "table" },
               { label: "Density", value: this.themeDensity },
             ])
           )
@@ -1318,22 +1337,30 @@ export default class HerdrUIShowcase extends View {
         stepIndex: this.stepIndex,
         tagCount: this.tags.length,
         form: {
-          name: this.nameInput.value(),
+          name: this.nameInput?.value() ?? "herdr-metrics",
           autoRefresh: this.autoRefresh,
           exposeState: this.exposeStateToggle,
           density: this.themeDensity,
           viewMode: this.viewMode,
-          select: this.selectCtrl.value,
-          combobox: this.comboboxCtrl.value,
-          filterBar: this.filterBarCtrl.state(),
+          select: this.selectCtrl?.value ?? "staging",
+          combobox: this.comboboxCtrl?.value ?? "table",
+          filterBar: this.filterBarCtrl?.state() ?? null,
         },
         tables: {
-          services: { id: this.servicesTable.id, status: this.servicesTable.status, selected: this.servicesTable.selected.size },
-          deployments: { id: this.deploymentsTable.id, status: this.deploymentsTable.status, selected: this.deploymentsTable.selected.size },
+          services: this.servicesTable
+            ? { id: this.servicesTable.id, status: this.servicesTable.status, selected: this.servicesTable.selected.size }
+            : null,
+          deployments: this.deploymentsTable
+            ? { id: this.deploymentsTable.id, status: this.deploymentsTable.status, selected: this.deploymentsTable.selected.size }
+            : null,
         },
         charts: {
-          latency: { id: this.latencyChart.id, minutes: this.latencyChart.minutes, mode: this.latencyChart.mode },
-          throughput: { id: this.throughputChart.id, minutes: this.throughputChart.minutes, mode: this.throughputChart.mode },
+          latency: this.latencyChart
+            ? { id: this.latencyChart.id, minutes: this.latencyChart.minutes, mode: this.latencyChart.mode }
+            : null,
+          throughput: this.throughputChart
+            ? { id: this.throughputChart.id, minutes: this.throughputChart.minutes, mode: this.throughputChart.mode }
+            : null,
         },
         lastEvent: this.lastEvent,
       },
@@ -1482,7 +1509,7 @@ export default class HerdrUIShowcase extends View {
                   .child(
                     StatCard("stat-components", {
                       title: "Registry Modules",
-                      value: "8",
+                      value: "17",
                       comparison: "+100% native",
                       tone: "info",
                       badge: "Zero deps",
@@ -2218,6 +2245,7 @@ export default class HerdrUIShowcase extends View {
     this.sectionSelect.setValue(this.tabs.value);
 
     const activeTab = this.tabs.value;
+    this.ensureTabInit(activeTab, cx);
     let body;
     if (activeTab === "forms") body = this.renderFormsTab(cx, t);
     else if (activeTab === "data") body = this.renderDataTab(cx, t);
