@@ -9,6 +9,22 @@ A standalone, shadcn-style **native GPUI component library** and zero-dependency
 
 ## Try it in Herdr
 
+![Herdr UI live native GPUI showcase cycling all 6 tabs in Herdr Desktop](docs/assets/showcase.gif)
+
+<details>
+<summary>Browse crisp individual tab screenshots (all 6 live native GPUI tabs)</summary>
+
+| Tab | Preview |
+| --- | --- |
+| **1. Buttons & Layout (Primitives)** | ![Primitives tab](docs/assets/showcase.png) |
+| **2. Forms & Overlays** | ![Forms & Overlays tab](docs/assets/tab-forms.png) |
+| **3. Tables & Charts** | ![Data & Charts tab](docs/assets/tab-data.png) |
+| **4. Advanced Widgets** | ![P1 Widgets tab](docs/assets/tab-widgets.png) |
+| **5. Flows & Artifacts** | ![Flow & Artifacts tab](docs/assets/tab-flow.png) |
+| **6. Quick Start** | ![Quick Start tab](docs/assets/tab-quickstart.png) |
+
+</details>
+
 Installing should leave you with a working native component gallery on the right
 of Herdr. **Herdr Workbench is not required.** Existing terminals and sidebars
 stay in place.
@@ -83,6 +99,8 @@ herdr-app check ~/.config/herdr-app/mods/my-mod
 
 The existing component CLI remains independent of the gallery. `update my-mod`
 updates copied components while `update` with no mod name updates the gallery.
+
+> Use `--home <dir>` or set `$HERDR_APP_HOME` to target a non-default Herdr configuration directory (defaults to `~/.config/herdr-app`).
 
 ### Minimal Consumer Mod Example
 
@@ -278,9 +296,10 @@ npm test
 # Build the agent-first static docs bundle into _site/
 npm run docs:build
 
-# Validate both native GPUI mods with Herdr
+# Validate all three native GPUI mods with Herdr
 herdr-app check ./mods/herdr-ui
 herdr-app check ./mods/herdr-ui-toast
+herdr-app check ./mods/herdr-ui-launcher
 ```
 
 ---

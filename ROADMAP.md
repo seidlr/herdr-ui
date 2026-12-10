@@ -4,7 +4,7 @@ This roadmap tracks the component, visualization, and infrastructure architectur
 
 > **Guiding Thesis:** Do not pile up disconnected generic controls. Turn native GPUI widgets into portable, reusable, **data-connected** components designed for narrow right-side panels (340–900 logical px), native keyboard navigation, light/dark themes, inspectable UI state, and agent read/write interoperability.
 
-**Current status:** Phase 1 and all Phase 2 milestones (Cross-Cutting Infrastructure, P0 Interactive Artifacts, P1 Advanced Widgets, P1 Unified Analytical Chart Engine, and P2 Flow/Graph Upgrades) are **Shipped** — **293 named exports** in `mods/herdr-ui/ui/index.js`, **17 CLI registry tiers + 2 aliases** in `bin/herdr-ui.mjs`, and **123/123 unit tests** passing under `node --test`.
+**Current status:** Phase 1 and all Phase 2 milestones (Cross-Cutting Infrastructure, P0 Interactive Artifacts, P1 Advanced Widgets, P1 Unified Analytical Chart Engine, and P2 Flow/Graph Upgrades) are **Shipped** — **293 named exports** in `mods/herdr-ui/ui/index.js`, **17 CLI registry tiers + 2 aliases** + gallery (`install`/`open`/`update`/`remove`) & `skill` commands in `bin/herdr-ui.mjs`, and **134/134 unit tests** passing under `node --test`.
 
 ---
 
@@ -122,10 +122,10 @@ Shipped `FlowController` (pure model) and `FlowGraphController` / `FlowGraph` (n
 
 ## Next
 
-1. **Live Herdr Desktop showcase capture:** Record a light/dark walkthrough video and screenshots across all 6 tabs of `mods/herdr-ui` and replace the placeholder in `README.md`.
-2. **Public release & GitHub Pages activation:** Flip `seidlr/herdr-ui` from private to public and enable GitHub Pages (GitHub Actions source) so `.github/workflows/pages.yml` deploys `index.html`, `llms.txt`, `llms-full.txt`, `catalog.json`, `SKILL.md`, and raw Markdown endpoints.
-3. **npm publish (`herdr-ui`):** Publish `herdr-ui` so `npx herdr-ui init|add|skill` runs globally with zero cloning.
-4. **Right-panel host integrations:** Wire `ArtifactHost`, `TreeGrid`, `TimelineGantt`, `ComparisonMatrix`, and live-first `DataSourceController` directly into Mission Control, Council Results, Project Workspace, System, and GitLab right-panel mods.
+- [x] **Live Herdr Desktop showcase capture & one-command gallery install:** Captured all 6 native GPUI showcase tabs into [docs/assets/showcase.gif](docs/assets/showcase.gif) + crisp per-tab PNGs (`docs/assets/showcase.png`, `docs/assets/tab-*.png`), paired with `node bin/herdr-ui.mjs install` / `open` / `update` / `remove`.
+- [ ] **Public release & GitHub Pages activation:** Flip `seidlr/herdr-ui` from private to public and enable GitHub Pages (GitHub Actions source) so `.github/workflows/pages.yml` deploys `index.html`, `llms.txt`, `llms-full.txt`, `catalog.json`, `SKILL.md`, live showcase assets, and raw Markdown endpoints.
+- [ ] **npm publish (`herdr-ui`):** Publish `herdr-ui` so `npx herdr-ui install|open|init|add|skill` runs globally with zero cloning.
+- [ ] **Right-panel host integrations:** Wire `ArtifactHost`, `TreeGrid`, `TimelineGantt`, `ComparisonMatrix`, and live-first `DataSourceController` directly into Mission Control, Council Results, Project Workspace, System, and GitLab right-panel mods.
 
 ---
 

@@ -369,80 +369,96 @@ export function DataStateView(id = "data-state", options = {}) {
       );
   }
 
+  const attachContent = (container, rawContent) => {
+    const resolvedContent = typeof rawContent === "function" ? rawContent(resolved) : rawContent;
+    if (resolvedContent == null || resolvedContent === false) return container;
+    if (Array.isArray(resolvedContent)) {
+      const items = resolvedContent.filter(item => item != null && item !== false);
+      return items.length ? container.children(items) : container;
+    }
+    return container.child(resolvedContent);
+  };
+
   if (status === "stale") {
     const staleDesc =
       error
         ? `Showing cached data (${freshness.ageLabel}). Last refresh failed: ${error}`
         : message || `Showing last known data (${freshness.ageLabel}).`;
 
-    return v_flex()
+    return attachContent(
+      v_flex()
+        .id(id)
+        .w_full()
+        .min_w(0)
+        .gap(8)
+        .child(
+          Alert(`${id}-stale-banner`, {
+            variant: "warning",
+            title: options.staleTitle ?? "Stale data",
+            description: staleDesc,
+            action: h_flex()
+              .flex_wrap()
+              .items_center()
+              .gap(8)
+              .when(Boolean(badge), row => row.child(badge))
+              .when(typeof onRefresh === "function", row =>
+                row.child(
+                  Button(`${id}-refresh`, {
+                    label: options.refreshLabel ?? "Refresh",
+                    variant: "secondary",
+                    size: "sm",
+                    loading: refreshing,
+                    onClick: onRefresh,
+                  }),
+                ),
+              ),
+          }),
+        ),
+      content,
+    );
+  }
+
+  // "ready" state
+  return attachContent(
+    v_flex()
       .id(id)
       .w_full()
       .min_w(0)
       .gap(8)
-      .child(
-        Alert(`${id}-stale-banner`, {
-          variant: "warning",
-          title: options.staleTitle ?? "Stale data",
-          description: staleDesc,
-          action: h_flex()
-            .flex_wrap()
-            .items_center()
-            .gap(8)
-            .when(Boolean(badge), row => row.child(badge))
-            .when(typeof onRefresh === "function", row =>
-              row.child(
-                Button(`${id}-refresh`, {
-                  label: options.refreshLabel ?? "Refresh",
-                  variant: "secondary",
-                  size: "sm",
-                  loading: refreshing,
-                  onClick: onRefresh,
-                }),
-              ),
-            ),
-        }),
-      )
-      .when(Boolean(content), el => el.child(typeof content === "function" ? content() : content));
-  }
-
-  // "ready" state
-  return v_flex()
-    .id(id)
-    .w_full()
-    .min_w(0)
-    .gap(8)
-    .when(Boolean(options.showReadyHeader && (badge || onRefresh || options.title)), el =>
-      h_flex()
-        .w_full()
-        .min_w(0)
-        .flex_wrap()
-        .items_center()
-        .justify_between()
-        .gap(8)
-        .when(Boolean(options.title), row =>
-          row.child(text(options.title, t.foreground, 12.5).font_semibold().truncate()),
-        )
-        .child(
+      .when(Boolean(options.showReadyHeader && (badge || onRefresh || options.title)), el =>
+        el.child(
           h_flex()
+            .w_full()
+            .min_w(0)
             .flex_wrap()
             .items_center()
-            .gap(6)
-            .when(Boolean(badge), row => row.child(badge))
-            .when(typeof onRefresh === "function", row =>
-              row.child(
-                Button(`${id}-refresh`, {
-                  label: options.refreshLabel ?? "Refresh",
-                  variant: "ghost",
-                  size: "sm",
-                  loading: refreshing,
-                  onClick: onRefresh,
-                }),
-              ),
+            .justify_between()
+            .gap(8)
+            .when(Boolean(options.title), row =>
+              row.child(text(options.title, t.foreground, 12.5).font_semibold().truncate()),
+            )
+            .child(
+              h_flex()
+                .flex_wrap()
+                .items_center()
+                .gap(6)
+                .when(Boolean(badge), row => row.child(badge))
+                .when(typeof onRefresh === "function", row =>
+                  row.child(
+                    Button(`${id}-refresh`, {
+                      label: options.refreshLabel ?? "Refresh",
+                      variant: "ghost",
+                      size: "sm",
+                      loading: refreshing,
+                      onClick: onRefresh,
+                    }),
+                  ),
+                ),
             ),
         ),
-    )
-    .when(Boolean(content), el => el.child(typeof content === "function" ? content() : content));
+      ),
+    content,
+  );
 }
 
 /** Alias matching architecture & roadmap naming (`AsyncStateContainer`). */

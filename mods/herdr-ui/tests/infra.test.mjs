@@ -776,19 +776,30 @@ test("data.js: FreshnessBadge, DataStateView/AsyncStateContainer, and Notificati
   findNodeById(errorTree, "ds-err-retry").__handlers.on_click({}, cx);
   assert.equal(retried, 1);
 
-  // Stale preserves content AND shows stale banner + refresh
-  const staleContent = makeNode("div", "ds-stale-content").child("Cached rows kept visible");
+  // Stale preserves content AND shows stale banner + refresh (supports lazy factory functions too)
+  let factoryCalls = 0;
+  DataStateView("ds-loading-lazy", {
+    status: "loading",
+    content: () => { factoryCalls += 1; return makeNode("div"); },
+  });
+  assert.equal(factoryCalls, 0);
+
   const staleTree = DataStateView("ds-stale", {
     status: "stale",
     updatedAt: base,
     now: base + 120_000,
     error: "Timeout",
-    content: staleContent,
+    content: () => {
+      factoryCalls += 1;
+      return makeNode("div", "ds-stale-content").child("Cached rows kept visible");
+    },
     onRefresh: () => { refreshed += 1; },
   });
+  assert.equal(factoryCalls, 1);
   const staleText = collectTexts(staleTree).join(" ");
   assert.ok(staleText.includes("Cached rows kept visible"));
   assert.ok(staleText.includes("Stale"));
+  assert.equal(typeof staleTree.__children[staleTree.__children.length - 1], "object");
   findNodeById(staleTree, "ds-stale-refresh").__handlers.on_click({}, cx);
   assert.equal(refreshed, 1);
 
@@ -812,6 +823,24 @@ test("data.js: FreshnessBadge, DataStateView/AsyncStateContainer, and Notificati
     DataStateView(`ds-deferred-${status}`, { status, content: deferredContent });
     assert.equal(contentCalls, before, `${status} should keep its content factory lazy`);
   }
+
+  // Ready state resolves lazy content factory and keeps outer container when showReadyHeader is true
+  const readyTree = DataStateView("ds-ready", {
+    status: "ready",
+    title: "Live metrics",
+    showReadyHeader: true,
+    updatedAt: base,
+    now: base + 5_000,
+    content: () => {
+      factoryCalls += 1;
+      return makeNode("div", "ds-ready-body").child("Ready payload rendered");
+    },
+  });
+  assert.equal(factoryCalls, 2);
+  assert.equal(readyTree.__id, "ds-ready");
+  const readyText = collectTexts(readyTree).join(" ");
+  assert.ok(readyText.includes("Live metrics"));
+  assert.ok(readyText.includes("Ready payload rendered"));
 
   // NotificationInbox multi-instance separation & actions
   const inboxCtrl = createNotificationInbox({ id: "alerts-a", now: () => base });

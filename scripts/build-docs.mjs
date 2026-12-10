@@ -32,7 +32,9 @@ const OUT_DIR = path.join(ROOT_DIR, "_site");
 const UI_DIR = path.join(ROOT_DIR, "mods", "herdr-ui", "ui");
 const MAIN_MOD_DIR = path.join(ROOT_DIR, "mods", "herdr-ui");
 const TOAST_MOD_DIR = path.join(ROOT_DIR, "mods", "herdr-ui-toast");
+const ASSETS_SRC_DIR = path.join(ROOT_DIR, "docs", "assets");
 const SKILL_SRC_REL = "skills/herdr-ui/SKILL.md";
+const IMAGE_EXT_RE = /\.(gif|png|jpe?g|webp|ico)$/i;
 
 const SITE_URL = (process.env.SITE_URL || "").trim().replace(/\/+$/, "");
 
@@ -380,26 +382,31 @@ function extractUiStatePrefix() {
 
 function extractCliMetadata(pkg) {
   const src = readText("bin/herdr-ui.mjs");
-  const usageMatch = src.match(/Usage:\n([\s\S]*?)\n\nOptions:\n([\s\S]*?)`/);
+  const usageMatch = src.match(/Usage:\n([\s\S]*?)\n\nOptions:\n((?:\\`|[^`])*)/);
   const commandLines = usageMatch
     ? usageMatch[1]
+        .replace(/\\`/g, "`")
         .split(/\r?\n/)
         .map((l) => l.trim())
         .filter(Boolean)
     : [];
   const optionLines = usageMatch
     ? usageMatch[2]
+        .replace(/\\`/g, "`")
         .split(/\r?\n/)
         .map((l) => l.trim())
         .filter(Boolean)
     : [];
 
   const descriptions = {
+    install: "Install and validate the native 6-tab gallery, companion toast renderer, and launcher, then open it on the right in Herdr Desktop.",
+    open: "Reveal the installed native component gallery in Herdr Desktop and wait for a live render acknowledgement.",
+    remove: "Restore original files/layout and remove the managed gallery (retaining consumer mods and skills).",
     list: "List all registry components, dependencies, and presets (supports --json).",
     init: "Initialize ui/ in a target Herdr mod with core primitives, icons, config.js, index.js, and manifest.json.",
     add: "Install one or more registry components (plus transitive deps and icons) into a target mod.",
     diff: "Compare installed ui/ files against the registry using SHA-256 hashes (clean, modified, outdated, missing).",
-    update: "Refresh outdated or missing registry files while preserving locally modified files unless --force is passed.",
+    update: "Update the installed gallery (no args) or refresh clean outdated component files in a target mod while preserving local edits.",
     "skill install": "Install the standalone herdr-ui Agent Skill into ~/.agents/skills (or claude/codex/cursor/gemini/all, global or project scope).",
     "skill print": "Print the bundled skills/herdr-ui/SKILL.md to stdout.",
     "skill path": "Print the resolved path to the bundled skills/herdr-ui/SKILL.md file.",
@@ -427,6 +434,59 @@ function extractCliMetadata(pkg) {
     entrypoint: Object.values(pkg.bin || {})[0] || "./bin/herdr-ui.mjs",
     commands,
     options,
+  };
+}
+
+function extractShowcaseAssets() {
+  if (!fs.existsSync(ASSETS_SRC_DIR)) return null;
+  const labels = {
+    "showcase.gif": { label: "Animated Tour (6 tabs)", role: "animated-showcase" },
+    "showcase.png": { label: "Primitives", role: "hero-screenshot" },
+    "tab-forms.png": { label: "Forms & Overlays", role: "tab-screenshot" },
+    "tab-data.png": { label: "Data & Charts", role: "tab-screenshot" },
+    "tab-widgets.png": { label: "P1 Widgets", role: "tab-screenshot" },
+    "tab-flow.png": { label: "Flow & Artifacts", role: "tab-screenshot" },
+    "tab-quickstart.png": { label: "Quick Start", role: "tab-screenshot" },
+  };
+  const preferredOrder = Object.keys(labels);
+  const files = fs
+    .readdirSync(ASSETS_SRC_DIR)
+    .filter((f) => IMAGE_EXT_RE.test(f))
+    .sort((a, b) => {
+      const ia = preferredOrder.indexOf(a);
+      const ib = preferredOrder.indexOf(b);
+      if (ia !== -1 && ib !== -1) return ia - ib;
+      if (ia !== -1) return -1;
+      if (ib !== -1) return 1;
+      return a.localeCompare(b);
+    });
+  if (!files.length) return null;
+
+  const assets = files.map((file) => {
+    const relPath = `docs/assets/${file}`;
+    const stat = fs.statSync(path.join(ASSETS_SRC_DIR, file));
+    const ext = path.extname(file).slice(1).toLowerCase();
+    const meta = labels[file] || { label: file.replace(/\.[^.]+$/, ""), role: "asset" };
+    return {
+      file,
+      path: relPath,
+      url: resolveEndpointUrl(relPath),
+      mediaType: ext === "gif" ? "image/gif" : ext === "png" ? "image/png" : `image/${ext}`,
+      bytes: stat.size,
+      label: meta.label,
+      role: meta.role,
+    };
+  });
+
+  const gif = assets.find((a) => a.file === "showcase.gif") || null;
+  const hero = assets.find((a) => a.file === "showcase.png") || null;
+  return {
+    demoCommand: "npx herdr-ui install",
+    gif: gif ? gif.path : null,
+    gifUrl: gif ? gif.url : null,
+    hero: hero ? hero.path : null,
+    heroUrl: hero ? hero.url : null,
+    assets,
   };
 }
 
@@ -713,6 +773,7 @@ function buildCatalog(pkg, docsContent, skillMarkdown) {
   const toastMod = extractToastModMetadata();
   const schema = extractSchemaMetadata(docsContent.schema);
   const skill = extractSkillMetadata(skillMarkdown);
+  const showcase = extractShowcaseAssets();
 
   const endpoints = [
     {
@@ -745,6 +806,28 @@ function buildCatalog(pkg, docsContent, skillMarkdown) {
             role: "agent-skill",
             title: "SKILL.md (Installable Agent Skill)",
             summary: skill.description,
+          },
+        ]
+      : []),
+    ...(showcase?.gif
+      ? [
+          {
+            path: showcase.gif,
+            url: showcase.gifUrl,
+            mediaType: "image/gif",
+            role: "showcase-gif",
+            title: "Live Native GPUI Showcase (Animated GIF)",
+          },
+        ]
+      : []),
+    ...(showcase?.hero
+      ? [
+          {
+            path: showcase.hero,
+            url: showcase.heroUrl,
+            mediaType: "image/png",
+            role: "showcase-hero",
+            title: "Live Native GPUI Showcase (Hero PNG)",
           },
         ]
       : []),
@@ -796,6 +879,7 @@ function buildCatalog(pkg, docsContent, skillMarkdown) {
       "herdr-ui-toast": toastMod,
     },
     skill,
+    showcase,
     schema,
     endpoints,
   };
@@ -1548,6 +1632,79 @@ tbody tr:last-child td { border-bottom: none; }
   background: var(--bg-subtle);
 }
 
+.showcase-stage {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--bg-subtle);
+}
+.showcase-stage img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.showcase-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-elevated);
+  font-size: 13px;
+  color: var(--fg-muted);
+}
+.showcase-thumbs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+.showcase-thumb {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  color: var(--fg);
+  font-size: 12px;
+  text-decoration: none;
+  cursor: pointer;
+}
+.showcase-thumb:hover, .showcase-thumb.active {
+  border-color: var(--accent);
+  text-decoration: none;
+}
+.showcase-thumb img {
+  width: 100%;
+  aspect-ratio: 16 / 12;
+  object-fit: cover;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  display: block;
+}
+.showcase-thumb span {
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.demo-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+}
+
 .constraints-list {
   margin: 0;
   padding-left: 20px;
@@ -1768,6 +1925,10 @@ function buildIndexHtml(catalog) {
   ].join("\n");
 
   const cliSnippet = [
+    "# Install, validate, and open the live 6-tab native GPUI gallery in Herdr Desktop",
+    "npx herdr-ui install",
+    "npx herdr-ui open",
+    "",
     "# Inspect available registry components",
     "npx herdr-ui list",
     "",
@@ -1857,6 +2018,24 @@ function buildIndexHtml(catalog) {
   regEl.addEventListener("change", render);
   kindEl.addEventListener("change", render);
 
+  // Interactive showcase thumbnail preview switcher
+  const stageImg = document.getElementById("showcase-stage-img");
+  const stageLabel = document.getElementById("showcase-stage-label");
+  const stageLink = document.getElementById("showcase-stage-link");
+  document.addEventListener("click", (event) => {
+    const thumb = event.target.closest("[data-showcase-src]");
+    if (!thumb || !stageImg) return;
+    event.preventDefault();
+    const src = thumb.getAttribute("data-showcase-src");
+    const label = thumb.getAttribute("data-showcase-label") || "";
+    stageImg.src = src;
+    stageImg.alt = "Herdr UI native GPUI showcase — " + label;
+    if (stageLabel) stageLabel.textContent = label;
+    if (stageLink) stageLink.href = src;
+    document.querySelectorAll("[data-showcase-src].active").forEach((el) => el.classList.remove("active"));
+    thumb.classList.add("active");
+  });
+
   // Hydrate from live ./catalog.json when served over HTTP(S)
   if (location.protocol === "http:" || location.protocol === "https:") {
     fetch("./catalog.json")
@@ -1871,6 +2050,40 @@ function buildIndexHtml(catalog) {
   }
 })();
 </script>`;
+
+  const showcaseSection = catalog.showcase
+    ? (() => {
+        const primary = catalog.showcase.assets[0];
+        return `
+  <section class="section" id="showcase">
+    <div class="section-head">
+      <h2>Live Native GPUI Showcase</h2>
+      <p>Captured directly from Herdr Desktop — zero HTML, CSS, React, or webview.</p>
+    </div>
+    <div class="demo-bar">
+      <div><strong>Try it live in Herdr Desktop:</strong> <code>${escapeHtml(catalog.showcase.demoCommand)}</code></div>
+      <button class="copy-btn" type="button" data-copy data-copy-text="${escapeHtml(catalog.showcase.demoCommand)}">Copy</button>
+    </div>
+    <div class="showcase-stage">
+      <img id="showcase-stage-img" src="./${escapeHtml(primary.path)}" alt="Herdr UI native GPUI showcase — ${escapeHtml(primary.label)}">
+      <div class="showcase-bar">
+        <span id="showcase-stage-label">${escapeHtml(primary.label)}</span>
+        <a id="showcase-stage-link" class="pill-link" href="./${escapeHtml(primary.path)}" target="_blank" rel="noopener noreferrer">Open full size</a>
+      </div>
+    </div>
+    <div class="showcase-thumbs" aria-label="Showcase tab captures">
+      ${catalog.showcase.assets
+        .map(
+          (asset, idx) => `<a class="showcase-thumb${idx === 0 ? " active" : ""}" href="./${escapeHtml(asset.path)}" data-showcase-src="./${escapeHtml(asset.path)}" data-showcase-label="${escapeHtml(asset.label)}">
+        <img src="./${escapeHtml(asset.path)}" alt="${escapeHtml(asset.label)}" loading="lazy">
+        <span>${escapeHtml(asset.label)}</span>
+      </a>`
+        )
+        .join("\n      ")}
+    </div>
+  </section>`;
+      })()
+    : "";
 
   const body = `<main class="container">
   <section class="hero">
@@ -1897,6 +2110,7 @@ function buildIndexHtml(catalog) {
       <span class="stat-chip"><strong>0</strong> runtime npm deps</span>
     </div>
   </section>
+${showcaseSection}
 
   <section class="section" id="agent-bootstrap">
     <div class="section-head">
@@ -2149,6 +2363,7 @@ function verifyNoPersonalPaths(dir) {
       if (entry.isDirectory()) {
         walk(full);
       } else if (entry.isFile()) {
+        if (IMAGE_EXT_RE.test(entry.name)) continue;
         const text = fs.readFileSync(full, "utf8");
         if (text.includes(forbiddenPrefix)) {
           offenders.push(path.relative(OUT_DIR, full));
@@ -2200,6 +2415,13 @@ export function buildDocs() {
     const normalizedSkill = `${skillMarkdown.trimEnd()}\n`;
     writeOut("SKILL.md", normalizedSkill);
     writeOut(SKILL_SRC_REL, normalizedSkill);
+  }
+  if (catalog.showcase?.assets?.length) {
+    const destAssetsDir = path.join(OUT_DIR, "docs", "assets");
+    fs.mkdirSync(destAssetsDir, { recursive: true });
+    for (const asset of catalog.showcase.assets) {
+      fs.copyFileSync(path.join(ASSETS_SRC_DIR, asset.file), path.join(destAssetsDir, asset.file));
+    }
   }
 
   // 3. Machine-readable agent endpoints

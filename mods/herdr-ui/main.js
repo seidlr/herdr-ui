@@ -529,9 +529,9 @@ function makeShowcaseArtifactDocument() {
         type: "metrics",
         title: "Key Signals",
         items: [
-          { id: "pass-rate", label: "Test Pass Rate", value: "100%", tone: "success", comparison: "+2.4%" },
-          { id: "p95", label: "p95 Latency", value: "24ms", tone: "info", comparison: "-11%" },
-          { id: "open-risks", label: "Open Risks", value: "1", tone: "warning" },
+          { id: "pass-rate", title: "Test Pass Rate", value: "100%", tone: "success", comparison: "+2.4%" },
+          { id: "p95", title: "p95 Latency", value: "24ms", tone: "info", comparison: "-11%" },
+          { id: "open-risks", title: "Open Risks", value: "1", tone: "warning" },
         ],
       },
       {
@@ -1699,12 +1699,15 @@ export default class HerdrUIShowcase extends View {
   }
 
   renderFormsTab(cx, t) {
-    const nameError = validateField(this.nameInput.value(), {
-      required: true,
-      minLength: 3,
-      pattern: /^[a-z0-9-]+$/,
-      message: "Use lowercase letters, numbers, and hyphens (min 3 chars).",
-    });
+    const nameError =
+      validateField(this.nameInput.value(), {
+        required: true,
+        minLength: 3,
+        pattern: {
+          value: /^[a-z0-9-]+$/,
+          message: "Use lowercase letters, numbers, and hyphens (min 3 chars).",
+        },
+      }).error ?? "";
 
     return v_flex()
       .w_full()

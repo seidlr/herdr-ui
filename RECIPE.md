@@ -859,8 +859,8 @@ export default class ReportMod extends View {
               id: "kpis",
               type: "metrics",
               items: [
-                { id: "pass", label: "Checks", value: "100%", tone: "success" },
-                { id: "p95", label: "p95", value: "24ms", tone: "info" },
+                { id: "pass", title: "Checks", value: "100%", tone: "success" },
+                { id: "p95", title: "p95", value: "24ms", tone: "info" },
               ],
             },
             {
