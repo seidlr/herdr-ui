@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { buildDocs, renderLandingTemplate, INSTALL_COMMAND } from "../../../scripts/build-docs.mjs";
+import { buildDocs, renderLandingTemplate, INSTALL_COMMAND, CLI_COMMAND } from "../../../scripts/build-docs.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const SITE = path.join(ROOT, "_site");
@@ -103,6 +103,25 @@ test("the carousel shows six distinct gallery captures, each linked to its own f
   }
   // Only the first slide is reachable before the script runs; the other five start inert.
   assert.equal((html.match(/role="tabpanel"[^>]*\binert>/g) || []).length, 5, "five inert slides");
+});
+
+test("every command on the page follows CLI_COMMAND, so the npm switch is one edit", () => {
+  // Rejects an INSTALL_COMMAND kept as its own literal that drifts from CLI_COMMAND.
+  assert.equal(INSTALL_COMMAND, `${CLI_COMMAND} install`);
+  // Rejects a step or the "Safe to try" line that hardcodes the GitHub form instead of {{CLI}}:
+  // render the shipped template as if npm were published and look for the old form.
+  const template = fs.readFileSync(path.join(ROOT, "scripts/landing.template.html"), "utf8");
+  const values = Object.fromEntries([...template.matchAll(/\{\{([A-Z0-9_]+)\}\}/g)].map(([, name]) => [name, `x-${name.toLowerCase()}`]));
+  Object.assign(values, { CLI: "npx herdr-ui", INSTALL_CMD: "npx herdr-ui install" });
+  const html = renderLandingTemplate(template, values);
+  assert.doesNotMatch(html, /github:seidlr\/herdr-ui/, "no command pinned to the GitHub form");
+  const blocks = [...html.matchAll(/<pre class="code">([\s\S]*?)<\/pre>/g)].map(([, body]) => body.replace(/<span class="c">[^<]*<\/span>\n?/g, ""));
+  assert.equal(blocks.length, 3, "three step command blocks");
+  // Rejects a trailing or misplaced line continuation: joined, every line is a whole runnable command.
+  const lines = blocks.flatMap((b) => b.replace(/ \\\n\s+/g, " ").split("\n"));
+  assert.ok(lines.every((line) => !line.endsWith("\\")), `no dangling continuation: ${JSON.stringify(lines)}`);
+  assert.deepEqual(lines, ["npx herdr-ui install", "npx herdr-ui open", "npx herdr-ui init my-mod", "npx herdr-ui add my-mod table charts"]);
+  assert.ok(html.includes("<code>npx herdr-ui remove</code>"), "Safe to try names the runnable remove command");
 });
 
 test("the agent prompt points at the published llms.txt with exactly one slash", () => {
