@@ -40,8 +40,12 @@ const SITE_URL = (process.env.SITE_URL || "").trim().replace(/\/+$/, "");
 const PUBLIC_SITE_URL = "https://seidlr.github.io/herdr-ui/";
 const LANDING_TEMPLATE_PATH = path.join(SCRIPT_DIR, "landing.template.html");
 
-/** The command the landing page and catalog.json tell people to run. Switch to `npx herdr-ui install` after an npm release. */
-export const INSTALL_COMMAND = "npx github:seidlr/herdr-ui install";
+/**
+ * How visitors run the CLI without installing it globally. Switch to `npx herdr-ui`
+ * after an npm release; the landing page and catalog.json follow.
+ */
+export const CLI_COMMAND = "npx github:seidlr/herdr-ui";
+export const INSTALL_COMMAND = `${CLI_COMMAND} install`;
 
 const CANONICAL_DOCS = [
   {
@@ -50,7 +54,7 @@ const CANONICAL_DOCS = [
     src: "README.md",
     rawOut: "README.md",
     htmlOut: "index.html",
-    summary: "Landing page: what Herdr UI is, the one-command install, the gallery tour, and agent setup.",
+    summary: "Project overview, installation, CLI quickstart, and component catalog.",
   },
   {
     key: "recipes",
@@ -1746,6 +1750,7 @@ function buildLandingHtml(catalog, pkg) {
     REPO_URL: repoUrl,
     SITE_URL: SITE_URL ? `${SITE_URL}/` : PUBLIC_SITE_URL,
     INSTALL_CMD: INSTALL_COMMAND,
+    CLI: CLI_COMMAND,
     BLOCK_COUNT: catalog.schema.allowlistedBlockCount,
     EXPORT_COUNT: catalog.barrelExports.length,
     PACKAGE_COUNT: packageCount,

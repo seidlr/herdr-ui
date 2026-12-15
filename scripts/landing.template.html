@@ -237,6 +237,9 @@ a.shot { display: block; }
   font: 13px/1.7 var(--mono); color: var(--fg); overflow-x: auto; white-space: pre;
 }
 .code .c { color: var(--faint); }
+.steps .code { white-space: pre-wrap; overflow-wrap: break-word; }
+/* three columns only while the longest command line fits on one line */
+@media (max-width: 1120px) { .steps { grid-template-columns: minmax(0, 1fr); gap: 32px; } }
 .aside-line { margin: 40px 0 0; padding: 16px 20px; border-radius: var(--r-md); background: var(--subtle); color: var(--muted); font-size: 16px; display: flex; gap: 12px; align-items: flex-start; }
 .aside-line svg { color: var(--ok); margin-top: 3px; }
 .aside-line strong { color: var(--fg); font-weight: 600; }
@@ -421,25 +424,27 @@ a.shot { display: block; }
         <li>
           <h3>Install and open</h3>
           <p>Adds the gallery as a panel on the right. Your terminals and sidebars stay where they are.</p>
-          <pre class="code"><span class="c"># installs, checks and opens the gallery</span>
+          <pre class="code"><span class="c"># install, check and open the gallery</span>
 {{INSTALL_CMD}}</pre>
         </li>
         <li>
           <h3>Explore and copy</h3>
           <p>Search for a component, open an example, and use <strong>Copy example</strong> or <strong>Copy add command</strong>.</p>
           <pre class="code"><span class="c"># reopen any time</span>
-herdr-ui open</pre>
+{{CLI}} open</pre>
         </li>
         <li>
           <h3>Build your mod</h3>
           <p>Copies just the files and icons you need into your mod, tracked so updates keep your edits.</p>
-          <pre class="code">herdr-ui init my-mod
-herdr-ui add my-mod table charts</pre>
+          <pre class="code">{{CLI}} \
+  init my-mod
+{{CLI}} \
+  add my-mod table charts</pre>
         </li>
       </ol>
       <p class="aside-line">
         <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
-        <span><strong>Safe to try.</strong> The installer checks all six sections before it touches your layout, and <code>herdr-ui remove</code> puts your original files and layout back.</span>
+        <span><strong>Safe to try.</strong> The installer checks all six sections before it touches your layout, and <code>{{CLI}} remove</code> puts your original files and layout back.</span>
       </p>
     </div>
   </section>

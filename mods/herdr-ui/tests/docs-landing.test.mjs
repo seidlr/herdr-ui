@@ -26,6 +26,11 @@ test("the landing page is the front page, filled with real values", () => {
   assert.equal(INSTALL_COMMAND, "npx github:seidlr/herdr-ui install");
   assert.match(html, /<h1>Native components for Herdr mods<\/h1>/);
   assert.ok(html.includes(INSTALL_COMMAND), "install command");
+  const commands = html.replace(/ \\\n\s+/g, " "); // join shell line continuations
+  for (const cmd of ["open", "init my-mod", "add my-mod table charts", "remove"]) {
+    assert.ok(commands.includes(`npx github:seidlr/herdr-ui ${cmd}`), `runnable command: ${cmd}`);
+  }
+  assert.doesNotMatch(html, /(^|[\s>])herdr-ui (open|init|add|remove)\b/m, "no bare herdr-ui command a visitor cannot run");
   assert.ok(html.includes('href="https://github.com/seidlr/herdr-ui"'), "GitHub link");
   for (const name of ["Buttons &amp; Layout", "Forms &amp; Overlays", "Tables &amp; Charts", "Advanced Widgets", "Flows &amp; Artifacts", "Quick Start"]) {
     assert.ok(html.includes(`>${name}</button>`), `gallery section ${name}`);
