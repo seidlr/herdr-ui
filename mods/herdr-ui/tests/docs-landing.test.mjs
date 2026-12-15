@@ -72,3 +72,38 @@ test("an unknown template placeholder fails the build and names itself", () => {
   assert.equal(renderLandingTemplate("<p>{{VERSION}}</p>", { VERSION: "<b>&" }), "<p>&lt;b&gt;&amp;</p>");
   assert.throws(() => renderLandingTemplate("<p>{{VERSION}} {{NOPE_1}}</p>", values), /NOPE_1/);
 });
+
+test("template values keep falsy numbers, refuse inherited names and are inserted literally", () => {
+  // Rejects a truthiness check (`if (!values[name])`) that would refuse a count of 0.
+  assert.equal(renderLandingTemplate("<b>{{N}}</b>", { N: 0 }), "<b>0</b>");
+  // Rejects an `in` / prototype lookup that would render Object.prototype members.
+  assert.throws(() => renderLandingTemplate("{{toString}}", {}), /toString/);
+  assert.throws(() => renderLandingTemplate("{{constructor}}", {}), /constructor/);
+  // Rejects a string replacement that would expand `$&` / `$1` patterns from the value.
+  assert.equal(renderLandingTemplate("<p>{{V}}</p>", { V: "$& $1 $$" }), "<p>$&amp; $1 $$</p>");
+  // Values land inside href="..." attributes, so quotes must be escaped too.
+  assert.equal(renderLandingTemplate('<a href="{{U}}">', { U: `x" onclick='y` }), '<a href="x&quot; onclick=&#39;y">');
+});
+
+test("the carousel shows six distinct gallery captures, each linked to its own full-size image", () => {
+  const { html } = site();
+  const slides = [...html.matchAll(/<div class="slide[^"]*" role="tabpanel" id="([^"]+)" aria-labelledby="([^"]+)"[\s\S]*?<a class="shot" href="([^"]+)"[\s\S]*?<img src="([^"]+)"/g)];
+  assert.equal(slides.length, 6, "six slides");
+  const srcs = slides.map((m) => m[4]);
+  assert.equal(new Set(srcs).size, 6, `distinct captures: ${srcs.join(", ")}`);
+  for (const [, id, labelledBy, href, src] of slides) {
+    assert.match(src, /^\.\/docs\/assets\/[\w-]+\.png$/, `${id} uses a gallery PNG`);
+    assert.equal(href, src, `${id} opens its own full-size capture`);
+    assert.ok(html.includes(`id="${labelledBy}" aria-controls="${id}"`), `${id} is controlled by tab ${labelledBy}`);
+  }
+  // Only the first slide is reachable before the script runs; the other five start inert.
+  assert.equal((html.match(/role="tabpanel"[^>]*\binert>/g) || []).length, 5, "five inert slides");
+});
+
+test("the agent prompt points at the published llms.txt with exactly one slash", () => {
+  const { html } = site();
+  const base = (process.env.SITE_URL || "").trim().replace(/\/+$/, "") || "https://seidlr.github.io/herdr-ui";
+  assert.ok(html.includes(`read ${base}/llms.txt and use herdr-ui`), `prompt names ${base}/llms.txt`);
+  assert.ok(html.includes("Install Herdr UI from https://github.com/seidlr/herdr-ui and"), "prompt names the repository without .git");
+  assert.doesNotMatch(html, /herdr-ui\.git|git\+https/, "no raw package.json repository form leaks into links");
+});
