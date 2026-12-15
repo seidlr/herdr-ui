@@ -11,7 +11,7 @@
  *   - catalog.json      (machine-readable catalog extracted dynamically from code)
  *   - SKILL.md          (Agent Skills definition, when skills/herdr-ui/SKILL.md exists)
  *   - README.md, RECIPE.md, ROADMAP.md, ARCHITECTURE.md, SCHEMA.md (+ docs/ mirrors)
- *   - index.html        (fast static landing page + interactive catalog explorer)
+ *   - index.html        (customer-facing landing page from scripts/landing.template.html)
  *   - architecture.html, schema.html, recipes.html, roadmap.html
  *   - .nojekyll
  */
@@ -37,6 +37,11 @@ const SKILL_SRC_REL = "skills/herdr-ui/SKILL.md";
 const IMAGE_EXT_RE = /\.(gif|png|jpe?g|webp|ico)$/i;
 
 const SITE_URL = (process.env.SITE_URL || "").trim().replace(/\/+$/, "");
+const PUBLIC_SITE_URL = "https://seidlr.github.io/herdr-ui/";
+const LANDING_TEMPLATE_PATH = path.join(SCRIPT_DIR, "landing.template.html");
+
+/** The command the landing page and catalog.json tell people to run. Switch to `npx herdr-ui install` after an npm release. */
+export const INSTALL_COMMAND = "npx github:seidlr/herdr-ui install";
 
 const CANONICAL_DOCS = [
   {
@@ -45,7 +50,7 @@ const CANONICAL_DOCS = [
     src: "README.md",
     rawOut: "README.md",
     htmlOut: "index.html",
-    summary: "Project overview, installation, CLI quickstart, and component catalog.",
+    summary: "Landing page: what Herdr UI is, the one-command install, the gallery tour, and agent setup.",
   },
   {
     key: "recipes",
@@ -489,7 +494,7 @@ function extractShowcaseAssets() {
   const gif = assets.find((a) => a.file === "showcase.gif") || null;
   const hero = assets.find((a) => a.file === "showcase.png") || null;
   return {
-    demoCommand: "npx herdr-ui install",
+    demoCommand: INSTALL_COMMAND,
     gif: gif ? gif.path : null,
     gifUrl: gif ? gif.url : null,
     hero: hero ? hero.path : null,
@@ -1466,77 +1471,6 @@ pre code { background: transparent; padding: 0; font-size: inherit; }
   text-decoration: none;
 }
 
-.hero {
-  padding: 40px 0 28px;
-  border-bottom: 1px solid var(--border);
-}
-.hero h1 {
-  margin: 0 0 10px;
-  font-size: clamp(28px, 4vw, 40px);
-  letter-spacing: -0.025em;
-  line-height: 1.15;
-}
-.hero .lead {
-  margin: 0 0 20px;
-  max-width: 72ch;
-  color: var(--fg-muted);
-  font-size: 16.5px;
-}
-.stat-strip {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 16px;
-}
-.stat-chip {
-  font-size: 12.5px;
-  padding: 5px 10px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  background: var(--bg-subtle);
-  color: var(--fg-muted);
-}
-.stat-chip strong { color: var(--fg); }
-
-.section { padding: 28px 0; border-bottom: 1px solid var(--border); }
-.section:last-of-type { border-bottom: none; }
-.section-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 16px;
-}
-.section-head h2 { margin: 0; font-size: 21px; letter-spacing: -0.015em; }
-.section-head p { margin: 0; color: var(--fg-muted); font-size: 14px; }
-
-.grid-2 {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
-  gap: 16px;
-}
-.grid-3 {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-  gap: 14px;
-}
-
-.card {
-  background: var(--bg-elevated);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 16px;
-}
-.card h3 { margin: 0 0 6px; font-size: 16px; }
-.card p { margin: 0 0 10px; color: var(--fg-muted); font-size: 13.5px; }
-.card p:last-child { margin-bottom: 0; }
-
-.agent-card {
-  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
-  background: linear-gradient(180deg, var(--accent-soft), var(--bg-elevated) 55%);
-}
-
 .code-wrap {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -1570,36 +1504,6 @@ pre code { background: transparent; padding: 0; font-size: inherit; }
 .copy-btn:hover { border-color: var(--accent); color: var(--accent); }
 .copy-btn.copied { border-color: var(--ok-fg); color: var(--ok-fg); background: var(--ok-bg); }
 
-.controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-bottom: 14px;
-}
-.search-input, .filter-select {
-  padding: 8px 11px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--bg-elevated);
-  color: var(--fg);
-  font-size: 14px;
-}
-.search-input { flex: 1 1 240px; }
-
-.badge {
-  display: inline-block;
-  font-family: var(--mono);
-  font-size: 11px;
-  padding: 2px 6px;
-  border-radius: 4px;
-  border: 1px solid var(--border);
-  background: var(--bg-subtle);
-  color: var(--fg-muted);
-}
-.badge-view, .badge-controller { background: var(--accent-soft); color: var(--accent-fg); border-color: transparent; }
-.badge-function { background: var(--ok-bg); color: var(--ok-fg); border-color: transparent; }
-.badge-const, .badge-alias { background: var(--warn-bg); color: var(--warn-fg); border-color: transparent; }
-
 .table-wrap {
   width: 100%;
   overflow-x: auto;
@@ -1625,101 +1529,6 @@ thead th {
   white-space: nowrap;
 }
 tbody tr:last-child td { border-bottom: none; }
-
-.icon-grid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.icon-chip {
-  font-family: var(--mono);
-  font-size: 12px;
-  padding: 4px 8px;
-  border-radius: 5px;
-  border: 1px solid var(--border);
-  background: var(--bg-subtle);
-}
-
-.showcase-stage {
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  overflow: hidden;
-  background: var(--bg-subtle);
-}
-.showcase-stage img {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-.showcase-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 10px 14px;
-  border-top: 1px solid var(--border);
-  background: var(--bg-elevated);
-  font-size: 13px;
-  color: var(--fg-muted);
-}
-.showcase-thumbs {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
-  gap: 10px;
-  margin-top: 12px;
-}
-.showcase-thumb {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 6px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--bg-elevated);
-  color: var(--fg);
-  font-size: 12px;
-  text-decoration: none;
-  cursor: pointer;
-}
-.showcase-thumb:hover, .showcase-thumb.active {
-  border-color: var(--accent);
-  text-decoration: none;
-}
-.showcase-thumb img {
-  width: 100%;
-  aspect-ratio: 16 / 12;
-  object-fit: cover;
-  border-radius: 4px;
-  border: 1px solid var(--border);
-  display: block;
-}
-.showcase-thumb span {
-  font-weight: 500;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.demo-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 10px 14px;
-  margin-bottom: 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--bg-subtle);
-}
-
-.constraints-list {
-  margin: 0;
-  padding-left: 20px;
-  display: grid;
-  gap: 6px;
-  font-size: 14px;
-}
 
 .doc-layout {
   display: grid;
@@ -1910,408 +1719,43 @@ ${extraScripts}
 // Page Builders
 // ---------------------------------------------------------------------------
 
-function buildIndexHtml(catalog) {
-  const llmsUrl = resolveEndpointUrl("llms.txt");
-  const llmsFullUrl = resolveEndpointUrl("llms-full.txt");
-  const catalogUrl = resolveEndpointUrl("catalog.json");
-
-  const agentPrompt = [
-    `Read ${llmsUrl} (and ${catalogUrl} for exact exports/icons, ${resolveEndpointUrl("SKILL.md")} for the Agent Skill, or ${llmsFullUrl} for the full bundle).`,
-    "Follow all Herdr GPUI constraints: pure gpui-kit + herdr (zero HTML/CSS/React/webview), zero runtime npm deps, theme() tokens only, no cross-mod ../ imports, opt-in scopeUI()/UIHost under workbench.ui.<scope>, unique controller ids, and checking() guards.",
-    "Install required components into the target mod via `npx herdr-ui init <mod-name>` and `npx herdr-ui add <mod-name> <components...>`.",
-  ].join("\n");
-
-  const skillInstallSnippet = [
-    "# Universal Agent Skills CLI (Claude Code, Codex, Antigravity, Cursor, OpenCode)",
-    "npx skills add seidlr/herdr-ui",
-    "",
-    "# Or built-in zero-dep installer (targets ~/.agents/skills/herdr-ui by default)",
-    "npx herdr-ui skill install",
-    "",
-    "# Optional: target specific agents or project scope",
-    "npx herdr-ui skill install --agent all --scope global",
-  ].join("\n");
-
-  const cliSnippet = [
-    "# Install, validate, and open the live 6-tab native GPUI gallery in Herdr Desktop",
-    "npx herdr-ui install",
-    "npx herdr-ui open",
-    "",
-    "# Inspect available registry components",
-    "npx herdr-ui list",
-    "",
-    "# Initialize core primitives, icons, config.js, and manifest.json in your mod",
-    "npx herdr-ui init my-mod",
-    "",
-    "# Add forms, interactive tables, charts, flow graphs, or declarative artifacts",
-    "npx herdr-ui add my-mod forms table charts flow artifact toasts",
-    "",
-    "# Check local drift & safely update upstream components",
-    "npx herdr-ui diff my-mod",
-    "npx herdr-ui update my-mod",
-  ].join("\n");
-
-  const registryEntries = Object.values(catalog.registry);
-  const nonPresetNames = registryEntries.filter((r) => !r.preset).map((r) => r.name);
-  const kinds = [...new Set(catalog.barrelExports.map((e) => e.kind))].sort();
-
-  const staticCatalogRows = catalog.barrelExports
-    .map((exp) => {
-      const regBadges = exp.registryComponents
-        .map((r) => `<span class="badge">${escapeHtml(r)}</span>`)
-        .join(" ");
-      return `<tr>
-  <td><code>${escapeHtml(exp.name)}</code>${exp.aliasOf ? ` <span class="badge badge-alias">alias of ${escapeHtml(exp.aliasOf)}</span>` : ""}</td>
-  <td><span class="badge badge-${escapeHtml(exp.kind)}">${escapeHtml(exp.kind)}</span></td>
-  <td><code>${escapeHtml(exp.module)}</code></td>
-  <td>${regBadges || "—"}</td>
-  <td>${escapeHtml(exp.summary || exp.signature || "")}</td>
-</tr>`;
-    })
-    .join("\n");
-
-  const embeddedCatalogJson = JSON.stringify({
-    barrelExports: catalog.barrelExports,
-    registry: catalog.registry,
-  }).replace(/</g, "\\u003c");
-
-  const catalogScript = `<script id="catalog-data" type="application/json">${embeddedCatalogJson}</script>
-<script>
-(() => {
-  const searchEl = document.getElementById("cat-search");
-  const regEl = document.getElementById("cat-registry");
-  const kindEl = document.getElementById("cat-kind");
-  const tbody = document.getElementById("cat-tbody");
-  const countEl = document.getElementById("cat-count");
-  if (!searchEl || !regEl || !kindEl || !tbody) return;
-
-  let exportsList = [];
-  try {
-    exportsList = JSON.parse(document.getElementById("catalog-data").textContent).barrelExports || [];
-  } catch {}
-
-  const esc = (s) => String(s ?? "")
-    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-
-  function render() {
-    const q = searchEl.value.trim().toLowerCase();
-    const reg = regEl.value;
-    const kind = kindEl.value;
-    const filtered = exportsList.filter((item) => {
-      if (reg !== "all" && !(item.registryComponents || []).includes(reg)) return false;
-      if (kind !== "all" && item.kind !== kind) return false;
-      if (!q) return true;
-      const hay = [item.name, item.aliasOf, item.kind, item.module, item.sourceModule, item.summary, item.signature, ...(item.registryComponents || [])]
-        .join(" ").toLowerCase();
-      return hay.includes(q);
-    });
-
-    countEl.textContent = filtered.length + " of " + exportsList.length + " exports";
-    tbody.innerHTML = filtered.length
-      ? filtered.map((item) => {
-          const regs = (item.registryComponents || []).map((r) => '<span class="badge">' + esc(r) + '</span>').join(" ");
-          const aliasBadge = item.aliasOf ? ' <span class="badge badge-alias">alias of ' + esc(item.aliasOf) + '</span>' : "";
-          return '<tr>'
-            + '<td><code>' + esc(item.name) + '</code>' + aliasBadge + '</td>'
-            + '<td><span class="badge badge-' + esc(item.kind) + '">' + esc(item.kind) + '</span></td>'
-            + '<td><code>' + esc(item.module) + '</code></td>'
-            + '<td>' + (regs || "—") + '</td>'
-            + '<td>' + esc(item.summary || item.signature || "") + '</td>'
-            + '</tr>';
-        }).join("")
-      : '<tr><td colspan="5">No matching exports found.</td></tr>';
-  }
-
-  searchEl.addEventListener("input", render);
-  regEl.addEventListener("change", render);
-  kindEl.addEventListener("change", render);
-
-  // Interactive showcase thumbnail preview switcher
-  const stageImg = document.getElementById("showcase-stage-img");
-  const stageLabel = document.getElementById("showcase-stage-label");
-  const stageLink = document.getElementById("showcase-stage-link");
-  document.addEventListener("click", (event) => {
-    const thumb = event.target.closest("[data-showcase-src]");
-    if (!thumb || !stageImg) return;
-    event.preventDefault();
-    const src = thumb.getAttribute("data-showcase-src");
-    const label = thumb.getAttribute("data-showcase-label") || "";
-    stageImg.src = src;
-    stageImg.alt = "Herdr UI native GPUI showcase — " + label;
-    if (stageLabel) stageLabel.textContent = label;
-    if (stageLink) stageLink.href = src;
-    document.querySelectorAll("[data-showcase-src].active").forEach((el) => el.classList.remove("active"));
-    thumb.classList.add("active");
-  });
-
-  // Hydrate from live ./catalog.json when served over HTTP(S)
-  if (location.protocol === "http:" || location.protocol === "https:") {
-    fetch("./catalog.json")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data && Array.isArray(data.barrelExports)) {
-          exportsList = data.barrelExports;
-          render();
-        }
-      })
-      .catch(() => {});
-  }
-})();
-</script>`;
-
-  const showcaseSection = catalog.showcase
-    ? (() => {
-        const primary = catalog.showcase.assets[0];
-        return `
-  <section class="section" id="showcase">
-    <div class="section-head">
-      <h2>Live Native GPUI Showcase</h2>
-      <p>Captured directly from Herdr Desktop — zero HTML, CSS, React, or webview.</p>
-    </div>
-    <div class="demo-bar">
-      <div><strong>Try it live in Herdr Desktop:</strong> <code>${escapeHtml(catalog.showcase.demoCommand)}</code></div>
-      <button class="copy-btn" type="button" data-copy data-copy-text="${escapeHtml(catalog.showcase.demoCommand)}">Copy</button>
-    </div>
-    <div class="showcase-stage">
-      <img id="showcase-stage-img" src="./${escapeHtml(primary.path)}" alt="Herdr UI native GPUI showcase — ${escapeHtml(primary.label)}">
-      <div class="showcase-bar">
-        <span id="showcase-stage-label">${escapeHtml(primary.label)}</span>
-        <a id="showcase-stage-link" class="pill-link" href="./${escapeHtml(primary.path)}" target="_blank" rel="noopener noreferrer">Open full size</a>
-      </div>
-    </div>
-    <div class="showcase-thumbs" aria-label="Showcase tab captures">
-      ${catalog.showcase.assets
-        .map(
-          (asset, idx) => `<a class="showcase-thumb${idx === 0 ? " active" : ""}" href="./${escapeHtml(asset.path)}" data-showcase-src="./${escapeHtml(asset.path)}" data-showcase-label="${escapeHtml(asset.label)}">
-        <img src="./${escapeHtml(asset.path)}" alt="${escapeHtml(asset.label)}" loading="lazy">
-        <span>${escapeHtml(asset.label)}</span>
-      </a>`
-        )
-        .join("\n      ")}
-    </div>
-  </section>`;
-      })()
-    : "";
-
-  const body = `<main class="container">
-  <section class="hero">
-    <h1>${escapeHtml(catalog.package.name)}</h1>
-    <p class="lead">${escapeHtml(catalog.package.description)}. Pure native GPUI (<code>gpui-kit</code> + <code>herdr</code>) with zero HTML/CSS/React/webview and zero runtime npm dependencies.</p>
-    <div class="machine-links">
-      <a class="pill-link" href="./llms.txt">llms.txt</a>
-      <a class="pill-link" href="./llms-full.txt">llms-full.txt</a>
-      <a class="pill-link" href="./catalog.json">catalog.json</a>
-      ${catalog.skill ? '<a class="pill-link" href="./SKILL.md">SKILL.md</a>' : ""}
-      <a class="pill-link" href="./README.md">README.md</a>
-      <a class="pill-link" href="./RECIPE.md">RECIPE.md</a>
-      <a class="pill-link" href="./ARCHITECTURE.md">ARCHITECTURE.md</a>
-      <a class="pill-link" href="./SCHEMA.md">SCHEMA.md</a>
-      <a class="pill-link" href="./ROADMAP.md">ROADMAP.md</a>
-    </div>
-    <div class="stat-strip">
-      <span class="stat-chip"><strong>${catalog.barrelExports.length}</strong> barrel exports</span>
-      <span class="stat-chip"><strong>${nonPresetNames.length}</strong> registry tiers</span>
-      <span class="stat-chip"><strong>${catalog.chartTypes.length}</strong> analytical chart types</span>
-      <span class="stat-chip"><strong>${catalog.sparklineTypes.length}</strong> sparkline types</span>
-      <span class="stat-chip"><strong>${catalog.icons.count}</strong> Lucide-style SVG icons</span>
-      <span class="stat-chip"><strong>${catalog.schema.allowlistedBlockCount}</strong> declarative artifact blocks</span>
-      <span class="stat-chip"><strong>0</strong> runtime npm deps</span>
-    </div>
-  </section>
-${showcaseSection}
-
-  <section class="section" id="agent-bootstrap">
-    <div class="section-head">
-      <h2>Agent-First Bootstrap &amp; Skill Install</h2>
-      <p>Install the standalone Agent Skill in one command, or fetch machine-readable endpoints synced directly from code.</p>
-    </div>
-    ${
-      catalog.skill
-        ? `<div class="card agent-card" style="margin-bottom:16px;">
-      <h3>Install the Agent Skill (one command)</h3>
-      <p>Works with Claude Code, Codex, Antigravity, Cursor, OpenCode, and any Agent Skills-compatible client. Zero Python or external runtime required.</p>
-      <div class="code-wrap">
-        <div class="code-bar">
-          <span class="code-lang">bash</span>
-          <button class="copy-btn" type="button" data-copy>Copy</button>
-        </div>
-        <pre><code>${escapeHtml(skillInstallSnippet)}</code></pre>
-      </div>
-      <div class="machine-links">
-        <a class="pill-link" href="./SKILL.md">View raw SKILL.md</a>
-        <a class="pill-link" href="./llms.txt">Read llms.txt</a>
-        <a class="pill-link" href="./llms-full.txt">Fetch llms-full.txt</a>
-        <a class="pill-link" href="./catalog.json">Inspect catalog.json</a>
-      </div>
-    </div>`
-        : ""
+/**
+ * Fills `{{NAME}}` placeholders with HTML-escaped values. An unknown name
+ * throws, so a typo fails the build instead of shipping a literal placeholder.
+ */
+export function renderLandingTemplate(template, values) {
+  return template.replace(/\{\{(\w+)\}\}/g, (_match, name) => {
+    if (!Object.hasOwn(values, name)) {
+      throw new Error(`Landing template placeholder {{${name}}} has no value`);
     }
-    <div class="grid-2">
-      <div class="card agent-card">
-        <h3>One-Shot Agent Prompt Snippet</h3>
-        <p>Paste into any coding agent so it ingests exact exports, constraints, and CLI commands without guessing.</p>
-        <div class="code-wrap">
-          <div class="code-bar">
-            <span class="code-lang">prompt</span>
-            <button class="copy-btn" type="button" data-copy>Copy</button>
-          </div>
-          <pre><code>${escapeHtml(agentPrompt)}</code></pre>
-        </div>
-        <div class="machine-links">
-          <a class="pill-link" href="./llms.txt">Read llms.txt</a>
-          <a class="pill-link" href="./llms-full.txt">Fetch llms-full.txt</a>
-          <a class="pill-link" href="./catalog.json">Inspect catalog.json</a>
-          ${catalog.skill ? '<a class="pill-link" href="./SKILL.md">Raw SKILL.md</a>' : ""}
-        </div>
-      </div>
+    return escapeHtml(values[name]);
+  });
+}
 
-      <div class="card">
-        <h3>CLI Quickstart</h3>
-        <p>Copy components into your Herdr mod with automatic <code>mods/&lt;mod&gt;/ui/icons</code> path rewriting and SHA-256 drift tracking.</p>
-        <div class="code-wrap">
-          <div class="code-bar">
-            <span class="code-lang">bash</span>
-            <button class="copy-btn" type="button" data-copy>Copy</button>
-          </div>
-          <pre><code>${escapeHtml(cliSnippet)}</code></pre>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section class="section" id="constraints">
-    <div class="section-head">
-      <h2>Herdr GPUI Runtime Constraints</h2>
-      <p>Non-negotiable invariants enforced across every component and recipe.</p>
-    </div>
-    <div class="card">
-      <ul class="constraints-list">
-        ${catalog.constraints.map((c) => `<li>${renderInline(c)}</li>`).join("\n        ")}
-      </ul>
-    </div>
-  </section>
-
-  <section class="section" id="registry">
-    <div class="section-head">
-      <h2>Registry Packages</h2>
-      <p>Extracted directly from <code>bin/herdr-ui.mjs</code>.</p>
-    </div>
-    <div class="grid-3">
-      ${registryEntries
-        .map(
-          (entry) => `<div class="card">
-        <h3><code>${escapeHtml(entry.name)}</code> ${entry.aliasFor ? `<span class="badge badge-alias">alias → ${escapeHtml(entry.aliasFor)}</span>` : entry.preset ? '<span class="badge badge-view">preset</span>' : ""}</h3>
-        <p>${escapeHtml(entry.description)}</p>
-        <p style="font-size:12px;">
-          ${entry.deps.length ? `Deps: ${entry.deps.map((d) => `<code>${escapeHtml(d)}</code>`).join(", ")} · ` : ""}
-          ${entry.files.length ? `${entry.files.length} files · ` : ""}${entry.iconCount} icons
-        </p>
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;">
-          <code style="font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(entry.installCommand)}</code>
-          <button class="copy-btn" type="button" data-copy data-copy-text="${escapeHtml(entry.installCommand)}">Copy</button>
-        </div>
-      </div>`
-        )
-        .join("\n      ")}
-    </div>
-  </section>
-
-  <section class="section" id="catalog">
-    <div class="section-head">
-      <h2>Component &amp; Export Catalog</h2>
-      <p id="cat-count">${catalog.barrelExports.length} of ${catalog.barrelExports.length} exports</p>
-    </div>
-    <div class="controls">
-      <input id="cat-search" class="search-input" type="search" placeholder="Filter exports by name, module, or description..." aria-label="Search component catalog">
-      <select id="cat-registry" class="filter-select" aria-label="Filter by registry package">
-        <option value="all">All packages</option>
-        ${nonPresetNames.map((n) => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join("")}
-      </select>
-      <select id="cat-kind" class="filter-select" aria-label="Filter by export kind">
-        <option value="all">All kinds</option>
-        ${kinds.map((k) => `<option value="${escapeHtml(k)}">${escapeHtml(k)}</option>`).join("")}
-      </select>
-    </div>
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>Export</th>
-            <th>Kind</th>
-            <th>Module</th>
-            <th>Package</th>
-            <th>Description</th>
-          </tr>
-        </thead>
-        <tbody id="cat-tbody">
-          ${staticCatalogRows}
-        </tbody>
-      </table>
-    </div>
-  </section>
-
-  <section class="section" id="companion-and-schema">
-    <div class="section-head">
-      <h2>Companion Mod, Icons &amp; Declarative Schema</h2>
-      <p>Everything else bundled in the repository and indexed in <code>catalog.json</code>.</p>
-    </div>
-    <div class="grid-2">
-      <div class="card">
-        <h3>Companion Mod: <code>${escapeHtml(catalog.mods["herdr-ui-toast"].id)}</code></h3>
-        <p>${escapeHtml(catalog.mods["herdr-ui-toast"].summary)}</p>
-        <p>Transports: ${catalog.mods["herdr-ui-toast"].transports.map((t) => `<code>${escapeHtml(t)}</code>`).join(", ")}</p>
-        <p>Status SVGs: ${catalog.mods["herdr-ui-toast"].icons.map((i) => `<code>${escapeHtml(i)}</code>`).join(" ")}</p>
-      </div>
-      <div class="card">
-        <h3>Artifact Schema (<code>schema_version: ${catalog.schema.schemaVersion}</code>)</h3>
-        <p>${catalog.schema.allowlistedBlockCount} allowlisted declarative block types (zero arbitrary scripts). <a href="./schema.html">Read full spec</a> · <a href="./SCHEMA.md">Raw Markdown</a></p>
-        <div class="icon-grid">
-          ${catalog.schema.blockTypes
-            .map((b) => `<span class="icon-chip" title="${escapeHtml(b.summary)}">${escapeHtml(b.type)}</span>`)
-            .join("")}
-        </div>
-      </div>
-    </div>
-    <div class="card" style="margin-top:16px;">
-      <h3>Bundled SVG Icons (${catalog.icons.count})</h3>
-      <p>Copied automatically into <code>mods/&lt;your-mod&gt;/ui/icons/</code> by the CLI.</p>
-      <div class="icon-grid">
-        ${catalog.icons.all.map((icon) => `<span class="icon-chip">${escapeHtml(icon)}</span>`).join("")}
-      </div>
-    </div>
-  </section>
-
-  <section class="section" id="docs">
-    <div class="section-head">
-      <h2>Documentation</h2>
-      <p>Every guide is available as clean HTML and as raw Markdown at a top-level URL.</p>
-    </div>
-    <div class="grid-2">
-      ${CANONICAL_DOCS.filter((d) => d.key !== "readme")
-        .map(
-          (doc) => `<div class="card">
-        <h3><a href="./${escapeHtml(doc.htmlOut)}">${escapeHtml(doc.title)}</a></h3>
-        <p>${escapeHtml(doc.summary)}</p>
-        <div class="machine-links">
-          <a class="pill-link" href="./${escapeHtml(doc.htmlOut)}">Read HTML</a>
-          <a class="pill-link" href="./${escapeHtml(doc.rawOut)}">Raw ${escapeHtml(doc.rawOut)}</a>
-        </div>
-      </div>`
-        )
-        .join("\n      ")}
-    </div>
-  </section>
-</main>`;
-
-  return renderHtmlPage({
-    title: `${catalog.package.name} — Native GPUI Component Library for Herdr`,
-    description: catalog.package.description,
-    activeKey: "readme",
-    pkg: catalog.package,
-    alternateMd: "README.md",
-    hasSkill: Boolean(catalog.skill),
-    body,
-    extraScripts: catalogScript,
+function buildLandingHtml(catalog, pkg) {
+  const repoUrl = String(pkg.repository?.url || pkg.repository || "")
+    .replace(/^git\+/, "")
+    .replace(/\.git$/, "");
+  if (!/^https:\/\//.test(repoUrl)) {
+    throw new Error(`package.json repository.url must be an https URL, got "${repoUrl}"`);
+  }
+  const packageCount = Object.values(catalog.registry).filter((r) => !r.preset && !r.aliasFor).length;
+  const template = fs.readFileSync(LANDING_TEMPLATE_PATH, "utf8");
+  return renderLandingTemplate(template, {
+    VERSION: catalog.package.version,
+    REPO_URL: repoUrl,
+    SITE_URL: SITE_URL ? `${SITE_URL}/` : PUBLIC_SITE_URL,
+    INSTALL_CMD: INSTALL_COMMAND,
+    BLOCK_COUNT: catalog.schema.allowlistedBlockCount,
+    EXPORT_COUNT: catalog.barrelExports.length,
+    PACKAGE_COUNT: packageCount,
+    ICON_COUNT: catalog.icons.count,
+    IMG_PRIMITIVES: "./docs/assets/showcase.png",
+    IMG_FORMS: "./docs/assets/tab-forms.png",
+    IMG_DATA: "./docs/assets/tab-data.png",
+    IMG_WIDGETS: "./docs/assets/tab-widgets.png",
+    IMG_FLOW: "./docs/assets/tab-flow.png",
+    IMG_QUICK: "./docs/assets/tab-quickstart.png",
   });
 }
 
@@ -2446,7 +1890,7 @@ export function buildDocs() {
   writeOut("llms-full.txt", buildLlmsFullTxt(catalog, docsContent, toastReadme, skillMarkdown));
 
   // 4. Static HTML pages
-  writeOut("index.html", buildIndexHtml(catalog));
+  writeOut("index.html", buildLandingHtml(catalog, pkg));
   for (const doc of CANONICAL_DOCS) {
     if (doc.key === "readme") continue;
     writeOut(doc.htmlOut, buildDocPageHtml(doc, docsContent[doc.key], pkg, Boolean(catalog.skill)));
