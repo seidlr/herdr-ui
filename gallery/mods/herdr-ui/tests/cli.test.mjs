@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const TEST_DIR = path.dirname(fileURLToPath(import.meta.url));
 const MOD_ROOT = path.resolve(TEST_DIR, "..");
-const REPO_ROOT = path.resolve(MOD_ROOT, "..", "..");
+const REPO_ROOT = path.resolve(MOD_ROOT, "..", "..", "..");
 const CLI_PATH = path.join(REPO_ROOT, "bin", "herdr-ui.mjs");
 const REGISTRY_UI_DIR = path.join(MOD_ROOT, "ui");
 

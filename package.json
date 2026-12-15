@@ -19,18 +19,20 @@
   },
   "files": [
     "bin/",
-    "mods/",
-    "!mods/herdr-ui/tests/**",
+    "gallery/",
+    "!gallery/mods/herdr-ui/tests/**",
+    "!gallery/preview.png",
+    "toast/",
+    "!toast/preview.png",
     "skills/",
     "docs/ARCHITECTURE.md",
     "docs/SCHEMA.md",
     "LICENSE",
     "README.md",
-    "RECIPE.md",
     "ROADMAP.md"
   ],
   "scripts": {
-    "test": "node --test mods/herdr-ui/tests/*.test.mjs",
+    "test": "node --test gallery/mods/herdr-ui/tests/*.test.mjs",
     "docs:build": "node scripts/build-docs.mjs"
   },
   "keywords": [

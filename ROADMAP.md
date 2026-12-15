@@ -4,13 +4,13 @@ This roadmap tracks the component, visualization, and infrastructure architectur
 
 > **Guiding Thesis:** Do not pile up disconnected generic controls. Turn native GPUI widgets into portable, reusable, **data-connected** components designed for narrow right-side panels (340–900 logical px), native keyboard navigation, light/dark themes, inspectable UI state, and agent read/write interoperability.
 
-**Current status:** Phase 1 and all Phase 2 milestones (Cross-Cutting Infrastructure, P0 Interactive Artifacts, P1 Advanced Widgets, P1 Unified Analytical Chart Engine, and P2 Flow/Graph Upgrades) are **Shipped** — **293 named exports** in `mods/herdr-ui/ui/index.js`, **17 CLI registry tiers + 2 aliases** + gallery (`install`/`open`/`update`/`remove`) & `skill` commands in `bin/herdr-ui.mjs`, and **136/136 unit tests** passing under `node --test`.
+**Current status:** Phase 1 and all Phase 2 milestones (Cross-Cutting Infrastructure, P0 Interactive Artifacts, P1 Advanced Widgets, P1 Unified Analytical Chart Engine, and P2 Flow/Graph Upgrades) are **Shipped** — **293 named exports** in `gallery/mods/herdr-ui/ui/index.js`, **17 CLI registry tiers + 2 aliases** + gallery (`install`/`open`/`update`/`remove`) & `skill` commands in `bin/herdr-ui.mjs`, and **136/136 unit tests** passing under `node --test`.
 
 ---
 
 ## Cross-Cutting Component Infrastructure — **Shipped**
 
-Implemented in `mods/herdr-ui/ui/data-model.js`, `mods/herdr-ui/ui/data.js`, `mods/herdr-ui/ui/model.js`, and `mods/herdr-ui/ui/composites.js`; verified in `mods/herdr-ui/tests/infra.test.mjs` and `mods/herdr-ui/tests/composites.test.mjs`.
+Implemented in `gallery/mods/herdr-ui/ui/data-model.js`, `gallery/mods/herdr-ui/ui/data.js`, `gallery/mods/herdr-ui/ui/model.js`, and `gallery/mods/herdr-ui/ui/composites.js`; verified in `gallery/mods/herdr-ui/tests/infra.test.mjs` and `gallery/mods/herdr-ui/tests/composites.test.mjs`.
 
 ### 1. Responsive 340–900 Logical px Layouts — **Shipped**
 - Every component targets Herdr's right-panel width envelope (**340 px min**, **420 px default**, **900 px+ expanded**) using zoom-safe logical width measurement (`width / settings().zoom` in `on_size_change`).
@@ -27,7 +27,7 @@ Implemented in `mods/herdr-ui/ui/data-model.js`, `mods/herdr-ui/ui/data.js`, `mo
 - Shipped pull-based `DataSourceController` and cycle-safe `LinkBus` / `createLinkBus` (`publish`, `subscribe`, `select`, `filter`, `focus`, `clear`, self-echo & propagation-depth guards) wired into `DataTableController`, `MasterDetailModel`, and `ArtifactController`.
 
 ### 5. `DataTable` Upgrades — **Shipped**
-- Backward-compatible upgrades in `mods/herdr-ui/ui/model.js` & `mods/herdr-ui/ui/composites.js`:
+- Backward-compatible upgrades in `gallery/mods/herdr-ui/ui/model.js` & `gallery/mods/herdr-ui/ui/composites.js`:
   - Per-column filtering (`setColumnFilter`, `clearColumnFilters`, `matchesColumnFilter`, removable filter chips).
   - Collapsible row grouping (`setGroupBy`, `toggleGroup`, `groupRows`) and column aggregates (`computeAggregates`: `sum`, `avg`, `min`, `max`, `count`, or custom fn).
   - RFC-4180 CSV and formatted JSON export (`exportData(format, { scope: "selected" | "filtered" | "all" })`, `exportTableData`).
@@ -43,8 +43,8 @@ Implemented in `mods/herdr-ui/ui/data-model.js`, `mods/herdr-ui/ui/data.js`, `mo
 
 ## P0 — Declarative Interactive Artifact / Dashboard Composition — **Shipped**
 
-- **Modules:** `mods/herdr-ui/ui/artifact-model.js`, `mods/herdr-ui/ui/artifact.js`
-- **Tests:** `mods/herdr-ui/tests/artifact.test.mjs` (18 tests)
+- **Modules:** `gallery/mods/herdr-ui/ui/artifact-model.js`, `gallery/mods/herdr-ui/ui/artifact.js`
+- **Tests:** `gallery/mods/herdr-ui/tests/artifact.test.mjs` (18 tests)
 - **CLI Tier:** `herdr-ui add <mod> artifact`
 - **Specification:** [docs/SCHEMA.md](docs/SCHEMA.md)
 
@@ -57,22 +57,22 @@ Shipped the allowlisted, portable JSON document engine (`ARTIFACT_SCHEMA_VERSION
 
 ## P1 — High-Priority Advanced Widgets — **Shipped**
 
-Every widget ships with a pure-JS `*-model.js` (100% unit-testable in Node), a native GPUI controller & `View` wrapper, a showcase demo in `mods/herdr-ui/main.js`, and a CLI registry tier in `bin/herdr-ui.mjs`:
+Every widget ships with a pure-JS `*-model.js` (100% unit-testable in Node), a native GPUI controller & `View` wrapper, a showcase demo in `gallery/mods/herdr-ui/main.js`, and a CLI registry tier in `bin/herdr-ui.mjs`:
 
 | Widget | Status | Modules | Tests | CLI Tier |
 | --- | --- | --- | --- | --- |
-| **`TreeGrid`** | **Shipped** | `mods/herdr-ui/ui/tree-grid-model.js`, `tree-grid.js` | `tests/widgets-a.test.mjs` | `tree-grid` |
-| **`Gantt / Execution Timeline`** | **Shipped** | `mods/herdr-ui/ui/timeline-gantt-model.js`, `timeline-gantt.js` | `tests/widgets-a.test.mjs` | `gantt` (`timeline-gantt`) |
-| **`StructuredForm`** | **Shipped** | `mods/herdr-ui/ui/structured-form-model.js`, `structured-form.js` | `tests/widgets-a.test.mjs` | `structured-form` |
-| **`MasterDetail` Inspector** | **Shipped** | `mods/herdr-ui/ui/master-detail-model.js`, `master-detail.js` | `tests/widgets-b.test.mjs` | `master-detail` |
-| **`ComparisonMatrix`** | **Shipped** | `mods/herdr-ui/ui/comparison-matrix-model.js`, `comparison-matrix.js` | `tests/widgets-b.test.mjs` | `comparison` (`comparison-matrix`) |
+| **`TreeGrid`** | **Shipped** | `gallery/mods/herdr-ui/ui/tree-grid-model.js`, `tree-grid.js` | `tests/widgets-a.test.mjs` | `tree-grid` |
+| **`Gantt / Execution Timeline`** | **Shipped** | `gallery/mods/herdr-ui/ui/timeline-gantt-model.js`, `timeline-gantt.js` | `tests/widgets-a.test.mjs` | `gantt` (`timeline-gantt`) |
+| **`StructuredForm`** | **Shipped** | `gallery/mods/herdr-ui/ui/structured-form-model.js`, `structured-form.js` | `tests/widgets-a.test.mjs` | `structured-form` |
+| **`MasterDetail` Inspector** | **Shipped** | `gallery/mods/herdr-ui/ui/master-detail-model.js`, `master-detail.js` | `tests/widgets-b.test.mjs` | `master-detail` |
+| **`ComparisonMatrix`** | **Shipped** | `gallery/mods/herdr-ui/ui/comparison-matrix-model.js`, `comparison-matrix.js` | `tests/widgets-b.test.mjs` | `comparison` (`comparison-matrix`) |
 
 ---
 
 ## P1 — Analytical Visualizations (Single Shared Chart Engine) — **Shipped**
 
-- **Modules:** `mods/herdr-ui/ui/charts-model.js`, `mods/herdr-ui/ui/charts.js`
-- **Tests:** `mods/herdr-ui/tests/charts.test.mjs` (18 tests)
+- **Modules:** `gallery/mods/herdr-ui/ui/charts-model.js`, `gallery/mods/herdr-ui/ui/charts.js`
+- **Tests:** `gallery/mods/herdr-ui/tests/charts.test.mjs` (18 tests)
 - **CLI Tier:** `herdr-ui add <mod> charts`
 
 Shipped one unified chart engine (`ChartController`, `ChartModelController`, `AnalyticalChart`, `renderAnalyticalChart`) sharing linear scale/nice-tick math, value formatting (`number`, `percent`, `duration`, `compact`, `currency`, `bytes`), semantic `theme()` series palettes, legend toggling, hover & keyboard mark inspection, responsive 340–900 px layout, and RFC-4180 CSV/JSON export (`exportChartData`):
@@ -92,8 +92,8 @@ Shipped one unified chart engine (`ChartController`, `ChartModelController`, `An
 
 ## P2 — Flow / Graph Widget Upgrades — **Shipped**
 
-- **Modules:** `mods/herdr-ui/ui/flow-model.js`, `mods/herdr-ui/ui/flow.js`
-- **Tests:** `mods/herdr-ui/tests/flow.test.mjs` (18 tests)
+- **Modules:** `gallery/mods/herdr-ui/ui/flow-model.js`, `gallery/mods/herdr-ui/ui/flow.js`
+- **Tests:** `gallery/mods/herdr-ui/tests/flow.test.mjs` (18 tests)
 - **CLI Tier:** `herdr-ui add <mod> flow`
 
 Shipped `FlowController` (pure model) and `FlowGraphController` / `FlowGraph` (native GPUI), strictly decoupling visualization from execution:
@@ -132,6 +132,6 @@ Shipped `FlowController` (pure model) and `FlowGraphController` / `FlowGraph` (n
 ## Related Documentation
 
 - [README.md](README.md) — Quickstart, CLI reference, Agent Skill install, and full 293-export catalog
-- [RECIPE.md](RECIPE.md) — Copy-paste recipes for every component tier (Tiers 1–12)
+- [gallery/RECIPE.md](gallery/RECIPE.md) — Copy-paste recipes for every component tier (Tiers 1–12)
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — Sandbox rules, `theme()` contract, responsive 340–900 px rules, `scopeUI`, data/link/Widget API infrastructure
 - [docs/SCHEMA.md](docs/SCHEMA.md) — Declarative Interactive Artifact / Dashboard JSON specification (`schema_version: 1`)

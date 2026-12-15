@@ -9,7 +9,7 @@ This document specifies the runtime constraints, theming contract, responsive la
 Herdr Desktop renders mods directly through native Rust/GPUI bindings exposed to JavaScript (`gpui-kit`, `gpui-base`, and `herdr`). Every design decision in `herdr-ui` respects the Herdr mod sandbox:
 
 1. **Pure native GPUI only:** No HTML, CSS, DOM, React, webviews, or browser polyfills. Components return native GPUI elements (`div()`, `svg()`, `h_flex()`, `v_flex()`, `PathBuilder`, `Input`, `Table`, `Popover`, etc.).
-2. **Zero runtime npm dependencies:** Both `mods/herdr-ui/` and `bin/herdr-ui.mjs` use only ES modules and Node built-ins (for CLI/tests) or Herdr runtime modules (`gpui-kit`, `gpui-base`, `herdr`).
+2. **Zero runtime npm dependencies:** Both `gallery/mods/herdr-ui/` and `bin/herdr-ui.mjs` use only ES modules and Node built-ins (for CLI/tests) or Herdr runtime modules (`gpui-kit`, `gpui-base`, `herdr`).
 3. **Zero JS timers (`setTimeout` / `setInterval`):** Animations use GPUI's native `.spin(ms)`, `.loop(prop, opts)`, and `.transition(prop, ms)`. Timed UI resets (such as `CopyButton` reverting `"Copied"` → `"Copy"`) use `cx.spawn(async cx => { await cx.sleep(ms); ... })`.
 4. **No cross-mod `../` ES imports:** Herdr sandboxes every mod inside `~/.config/herdr-app/mods/<mod-name>/` (or `$HERDR_APP_HOME/mods/<mod-name>/`). A mod cannot import `../herdr-ui/ui/core.js`.
 5. **CLI copy, stamp, and sync (`bin/herdr-ui.mjs`):**
@@ -181,7 +181,7 @@ While `workbench.ui.*` provides passive, last-known state inspection, the **Nati
 
 ## 7. Async States, Data-Source Adapters & Cross-Widget Linking
 
-Implemented in `mods/herdr-ui/ui/data-model.js` (pure JS) and `mods/herdr-ui/ui/data.js` (native GPUI):
+Implemented in `gallery/mods/herdr-ui/ui/data-model.js` (pure JS) and `gallery/mods/herdr-ui/ui/data.js` (native GPUI):
 
 ### Async State Envelope (`DATA_STATES`, `DataSourceController`, `DataStateView`)
 Any data-backed widget or artifact block uses `createDataEnvelope` / `DataSourceController` (`createDataSource`) and renders consistent states via `DataStateView` (alias `AsyncStateContainer`) and `FreshnessBadge`:
@@ -208,7 +208,7 @@ Any data-backed widget or artifact block uses `createDataEnvelope` / `DataSource
 
 ---
 
-## 8. Companion Toast Transport (`mods/herdr-ui-toast`)
+## 8. Companion Toast Transport (`toast/mods/herdr-ui-toast`)
 
 `ToastCenter` (`ui/toasts.js`) provides scoped notification ownership per mod/controller (`show`, `replace`, `dismiss`, `clear`, `close`) so one component cannot accidentally dismiss or replace another component's notifications.
 
@@ -217,7 +217,7 @@ Any data-backed widget or artifact block uses `createDataEnvelope` / `DataSource
 2. **Herdr UI Toast transport (`createToastTransport(config)`, alias `createWorkbenchToastTransport(config)`, or `ToastCenter.workbench(prefix, config)`):**
    - **Auto-expiring toasts (`timeout !== null`):** Routed to `herdr.notify({ title, body, level, timeout, icon?, action? })`.
    - **Persistent toasts (`timeout: null`):** Routed to `herdr.openOverlay({ mod, kind: "window", key: id, width, height, at, props })`, positioned in the bottom-right viewport corner adjusted for `settings().zoom`, and dismissed via `herdr.closeOverlay(id)`.
-   - **Companion mod (`mods/herdr-ui-toast/`):** Renders semantic notifications for `info` (`ansi4`), `success` (`ansi2`), `warning` (`ansi3`), and `error` (`ansi1`) with bundled Lucide-style status SVGs (`info.svg`, `success.svg`, `warning.svg`, `error.svg`, `close.svg`), Escape-key dismissal, explicit close button, optional clickable `action` (`herdr.run(action.name, action.args)`), and `alert`/`status` accessibility roles.
+   - **Companion mod (`toast/mods/herdr-ui-toast/`):** Renders semantic notifications for `info` (`ansi4`), `success` (`ansi2`), `warning` (`ansi3`), and `error` (`ansi1`) with bundled Lucide-style status SVGs (`info.svg`, `success.svg`, `warning.svg`, `error.svg`, `close.svg`), Escape-key dismissal, explicit close button, optional clickable `action` (`herdr.run(action.name, action.args)`), and `alert`/`status` accessibility roles.
    - Defaults to `mod: "herdr-ui-toast"` and accepts any custom toast mod name via `config.mod`.
    - All transport calls guard `checking()` so `herdr-app check` never triggers notifications or opens overlay windows.
 

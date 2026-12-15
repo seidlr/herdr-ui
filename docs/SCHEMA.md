@@ -1,6 +1,6 @@
 # Interactive Artifact & Dashboard JSON Schema (`schema_version: 1`)
 
-This specification defines the **allowlisted declarative document schema** implemented in `mods/herdr-ui/ui/artifact-model.js` (`ARTIFACT_SCHEMA_VERSION = 1`, `ALLOWLISTED_BLOCK_TYPES`, `validateArtifact` / `validateArtifactDocument` / `parseArtifact`, `ArtifactController`) and rendered natively in `mods/herdr-ui/ui/artifact.js` (`ArtifactHost`, `ArtifactView`, `DEFAULT_BLOCK_RENDERERS`, `renderUnknownBlockFallback`).
+This specification defines the **allowlisted declarative document schema** implemented in `gallery/mods/herdr-ui/ui/artifact-model.js` (`ARTIFACT_SCHEMA_VERSION = 1`, `ALLOWLISTED_BLOCK_TYPES`, `validateArtifact` / `validateArtifactDocument` / `parseArtifact`, `ArtifactController`) and rendered natively in `mods/herdr-ui/ui/artifact.js` (`ArtifactHost`, `ArtifactView`, `DEFAULT_BLOCK_RENDERERS`, `renderUnknownBlockFallback`).
 
 An Interactive Artifact is a portable, reopenable JSON document that an agent or mod writes to disk (or passes via the Native Widget API) and renders natively in Herdr Desktop using `herdr-ui` GPUI components.
 

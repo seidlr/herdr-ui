@@ -1,6 +1,6 @@
 # Herdr UI
 
-A standalone native GPUI component gallery, notification overlay, and zero-dependency component registry for [Herdr](https://herdr.dev) Desktop — opening on the right side of your workspace with six interactive sections, live search, copyable snippets, and 293 named exports styled with semantic `theme()` tokens.
+A standalone native GPUI component gallery and zero-dependency component registry for [Herdr](https://herdr.dev) Desktop — opening on the right side of your workspace with six interactive sections, live search, copyable snippets, and 293 named exports styled with semantic `theme()` tokens.
 
 ![Herdr UI](preview.png)
 
@@ -38,7 +38,7 @@ Top to bottom inside a 520 px right panel (resizable from 340 px to 1200 px, sep
 
 - **Mods (zero runtime npm dependencies, zero HTML/CSS/webviews):**
   - `mods/herdr-ui/` — Gallery view (`main.js`), 41-example catalog (`gallery-catalog.js`), manifest (`mod.json`: `place: "none"`, `panel: { id: "herdr-ui", title: "Herdr UI", icon: "mods/herdr-ui/ui/icons/layers.svg", width: 100 }`, `overlay: { width: 760, height: 640 }`), and the component library in `mods/herdr-ui/ui/` (**293 named exports** across `index.js`, `config.js`, `lifecycle.js`, `ui-state-model.js`, `core.js`, `data-model.js`, `data.js`, `forms-model.js`, `forms.js`, `sparkline-model.js`, `sparkline.js`, `model.js`, `composites.js`, `toasts.js`, `tree-grid-model.js`, `tree-grid.js`, `timeline-gantt-model.js`, `timeline-gantt.js`, `structured-form-model.js`, `structured-form.js`, `master-detail-model.js`, `master-detail.js`, `comparison-matrix-model.js`, `comparison-matrix.js`, `charts-model.js`, `charts.js`, `flow-model.js`, `flow.js`, `artifact-model.js`, and `artifact.js`).
-  - `mods/herdr-ui-toast/` — Companion notification renderer (`main.js`, `mod.json`: `{ "place": "none" }`, and 5 status SVGs: `info.svg`, `success.svg`, `warning.svg`, `error.svg`, `close.svg`).
+  - `herdr-ui-toast` — Companion notification renderer, its own listing in the sibling `toast/` folder (`toast/mods/herdr-ui-toast/`: `main.js`, `mod.json`: `{ "place": "none" }`, and 5 status SVGs: `info.svg`, `success.svg`, `warning.svg`, `error.svg`, `close.svg`). The gallery works without it; only persistent toasts need it.
   - `mods/herdr-ui-launcher/` — Command palette launcher and 36 px panel navigation strip (`main.js`, `config.js`, `mod.json`: `place: "none"`, `overlay: { width: 360, height: 90 }`, `palette` entry `"Herdr UI: Open Gallery"` calling `mod.open` with `{ name: "herdr-ui-launcher" }`).
 - **Props:**
   - `herdr-ui`: `{ tab, compact, expanded, exampleId, showExample, search, overlay }`.
@@ -49,7 +49,7 @@ Top to bottom inside a 520 px right panel (resizable from 340 px to 1200 px, sep
   - Gallery `nextCommand()` protocol: `section:<id>`, `gallery-ready:<request-id>`, `find:<query>`, `example:<id>`, `expand`.
   - Launcher `run()` commands: `layout.switch`, `layout.select`, `layout.show`, `layout.hide`.
   - Published state scopes via `scopeUI`: `workbench.ui.herdr_ui` and `workbench.ui.gallery.<modName>`.
-- **Art & CLI:** 27 Lucide-style SVG icons in `mods/herdr-ui/ui/icons/` + 5 toast SVGs in `mods/herdr-ui-toast/`. Zero-dependency Node 22+ ESM CLI in `bin/herdr-ui.mjs` and `bin/gallery.mjs` (`install`, `open`, `update`, `remove`, `list`, `init`, `add`, `diff`, `skill`).
+- **Art & CLI:** 27 Lucide-style SVG icons in `mods/herdr-ui/ui/icons/` + 5 toast SVGs in `toast/mods/herdr-ui-toast/`. Zero-dependency Node 22+ ESM CLI in `bin/herdr-ui.mjs` and `bin/gallery.mjs` (`install`, `open`, `update`, `remove`, `list`, `init`, `add`, `diff`, `skill`).
 
 ## Watch out
 
@@ -59,14 +59,14 @@ Top to bottom inside a 520 px right panel (resizable from 340 px to 1200 px, sep
 - **Lazy tab initialization for QuickJS check budgets:** `mods/herdr-ui/main.js` initializes each tab's controllers lazily in `ensureTabInit(tabId, cx)` on first visit so `herdr-app check` stays well within QuickJS execution and memory budgets across all six sections.
 - **GPUI accessibility role names:** Use `.role("list_box_option")` (not `"option"`) for selectable items in `SelectController`, `ComboboxController`, `CommandPaletteController`, and `MasterDetailController`.
 - **Explicit controller `id` prefixing & `UIHost` teardown:** Always pass distinct `id` options when mounting multiple instances of stateful controllers, construct popover option lists lazily only while open, and dispose all handles/controllers in one line via `this.ui.dispose()` in `close()`.
-- **Illustrative data & companion toast mod:** Gallery data is illustrative sample data; persistent (`timeout: null`) overlays via `createToastTransport()` expect `mods/herdr-ui-toast` (or a custom `config.mod`) to be installed.
+- **Illustrative data & companion toast mod:** Gallery data is illustrative sample data; persistent (`timeout: null`) overlays via `createToastTransport()` expect `herdr-ui-toast` (from the `toast/` folder, or a custom `config.mod`) to be installed.
 
 ## Done when
 
-- `npm test` passes all **136/136** pure-JS unit and CLI tests under Node 22+ (`node --test`).
-- `herdr-app check ./mods/herdr-ui`, `herdr-app check ./mods/herdr-ui-toast`, and `herdr-app check ./mods/herdr-ui-launcher` all exit `0`.
+- `npm test` (from the repository root) passes every pure-JS unit and CLI test under Node 22+ (`node --test`).
+- `herdr-app check ./mods/herdr-ui` and `herdr-app check ./mods/herdr-ui-launcher` (in this folder) and `herdr-app check ./toast/mods/herdr-ui-toast` (from the repository root) all exit `0`.
 - `node bin/herdr-ui.mjs install` validates all six gallery sections plus both companion mods, installs them into `~/.config/herdr-app/mods/`, opens the gallery in Herdr Desktop, and receives a live `gallery-ready` render acknowledgement (`Ready to explore`).
-- Running **Herdr UI: Open Gallery** from Herdr's command palette reveals the gallery, switching all six sections and opening **Expand gallery** renders cleanly in light and dark themes across 340–900+ logical px, and triggering a sample toast renders `herdr-ui-toast` with Escape and close-button dismissal.
+- Running **Herdr UI: Open Gallery** from Herdr's command palette reveals the gallery, switching all six sections and opening **Expand gallery** renders cleanly in light and dark themes across 340–900+ logical px, and triggering a sample toast shows it through the layout's toast renderer (`herdr-ui-toast` when installed) with Escape and close-button dismissal.
 
 ---
 
@@ -563,12 +563,12 @@ export default class WorkspaceMod extends View {
 
 ## Tier 7: Scoped Toasts & `herdr-ui-toast` (`toasts`)
 
-Timed toasts route through Herdr's native `notify()`. Persistent toasts (`timeout: null`) open the companion `herdr-ui-toast` overlay mod (`mods/herdr-ui-toast/`). Both guard `checking()` so `herdr-app check` never spawns notifications or overlays.
+Timed toasts route through Herdr's native `notify()`. Persistent toasts (`timeout: null`) open the companion `herdr-ui-toast` overlay mod (`toast/mods/herdr-ui-toast/` in the repository). Both guard `checking()` so `herdr-app check` never spawns notifications or overlays.
 
 Install the companion toast renderer into your Herdr mods directory:
 
 ```bash
-cp -R mods/herdr-ui-toast ~/.config/herdr-app/mods/herdr-ui-toast
+cp -R toast/mods/herdr-ui-toast ~/.config/herdr-app/mods/herdr-ui-toast
 node bin/herdr-ui.mjs add my-mod toasts
 ```
 

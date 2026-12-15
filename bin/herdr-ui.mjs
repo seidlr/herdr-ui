@@ -22,7 +22,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { installGallery, openGallery, removeGallery } from "./gallery.mjs";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
-export const DEFAULT_REGISTRY_ROOT = path.resolve(SCRIPT_DIR, "..", "mods", "herdr-ui", "ui");
+export const DEFAULT_REGISTRY_ROOT = path.resolve(SCRIPT_DIR, "..", "gallery", "mods", "herdr-ui", "ui");
 export const DEFAULT_SKILL_ROOT = path.resolve(SCRIPT_DIR, "..", "skills", "herdr-ui");
 export const SKILL_NAME = "herdr-ui";
 export const SKILL_AGENT_DIRS = Object.freeze({

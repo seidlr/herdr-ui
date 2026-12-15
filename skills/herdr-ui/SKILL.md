@@ -94,7 +94,7 @@ npx herdr-ui update my-mod
 | `artifact` | `core`, `data`, `forms`, `sparkline`, `table`, `chart`, `tabs`, `tree-grid`, `structured-form`, `master-detail`, `comparison`, `charts`, `flow` | `ArtifactHost`, `ArtifactView`, `ArtifactController`, `DEFAULT_BLOCK_RENDERERS`, `validateArtifact`, `parseArtifact` (13 allowlisted JSON block types, safe fallbacks, link bus, Widget API actions) |
 | `all` | all tiers | Installs all tiers and all 27 bundled SVG icons |
 
-### Companion Toast Renderer (`mods/herdr-ui-toast/`)
+### Companion Toast Renderer (`toast/mods/herdr-ui-toast/` in the repo)
 
 `createToastTransport()` sends timed toasts through Herdr's native `notify()` and opens persistent (`timeout: null`) toasts via `openOverlay({ mod: "herdr-ui-toast", ... })` (override via `{ mod: "custom-toast" }`). Install the companion mod into `~/.config/herdr-app/mods/herdr-ui-toast` when using persistent toasts.
 

@@ -5,9 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { installGallery, openGallery, removeGallery, planLayout, findNode } from "../../../bin/gallery.mjs";
+import { installGallery, openGallery, removeGallery, planLayout, findNode } from "../../../../bin/gallery.mjs";
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
 function fixture(t, { name = "main", workbench = false, offline = false } = {}) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "herdr-ui-install-test-"));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));

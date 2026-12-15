@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { GALLERY_SECTIONS, GALLERY_EXAMPLES, searchExamples } from "../gallery-catalog.js";
-import { resolveClosure } from "../../../bin/herdr-ui.mjs";
+import { resolveClosure } from "../../../../bin/herdr-ui.mjs";
 
 test("gallery search finds component names, aliases and multi-word intent", () => {
   assert.ok(searchExamples("TABLE").some(example => example.id === "table"));

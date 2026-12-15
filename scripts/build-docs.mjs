@@ -29,9 +29,11 @@ import {
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(SCRIPT_DIR, "..");
 const OUT_DIR = path.join(ROOT_DIR, "_site");
-const UI_DIR = path.join(ROOT_DIR, "mods", "herdr-ui", "ui");
-const MAIN_MOD_DIR = path.join(ROOT_DIR, "mods", "herdr-ui");
-const TOAST_MOD_DIR = path.join(ROOT_DIR, "mods", "herdr-ui-toast");
+const MAIN_MOD_REL = "gallery/mods/herdr-ui";
+const TOAST_MOD_REL = "toast/mods/herdr-ui-toast";
+const MAIN_MOD_DIR = path.join(ROOT_DIR, MAIN_MOD_REL);
+const UI_DIR = path.join(MAIN_MOD_DIR, "ui");
+const TOAST_MOD_DIR = path.join(ROOT_DIR, TOAST_MOD_REL);
 const ASSETS_SRC_DIR = path.join(ROOT_DIR, "docs", "assets");
 const SKILL_SRC_REL = "skills/herdr-ui/SKILL.md";
 const IMAGE_EXT_RE = /\.(gif|png|jpe?g|webp|ico)$/i;
@@ -59,7 +61,7 @@ const CANONICAL_DOCS = [
   {
     key: "recipes",
     title: "Recipes",
-    src: "RECIPE.md",
+    src: "gallery/RECIPE.md",
     rawOut: "RECIPE.md",
     htmlOut: "recipes.html",
     summary: "Copy-paste native GPUI usage recipes for every component tier and CLI sync workflow.",
@@ -508,7 +510,7 @@ function extractShowcaseAssets() {
 }
 
 function extractToastModMetadata() {
-  const manifest = readJson("mods/herdr-ui-toast/mod.json");
+  const manifest = readJson(`${TOAST_MOD_REL}/mod.json`);
   const icons = fs
     .readdirSync(TOAST_MOD_DIR)
     .filter((f) => f.endsWith(".svg"))
@@ -518,7 +520,7 @@ function extractToastModMetadata() {
   const defaultModId = modMatch ? modMatch[1] : "herdr-ui-toast";
   return {
     id: defaultModId,
-    path: "mods/herdr-ui-toast",
+    path: TOAST_MOD_REL,
     manifest,
     icons,
     transports: ["createToastTransport", "createWorkbenchToastTransport", "ToastCenter"],
@@ -786,7 +788,7 @@ function buildCatalog(pkg, docsContent, skillMarkdown) {
     };
   });
 
-  const mainModManifest = readJson("mods/herdr-ui/mod.json");
+  const mainModManifest = readJson(`${MAIN_MOD_REL}/mod.json`);
   const toastMod = extractToastModMetadata();
   const schema = extractSchemaMetadata(docsContent.schema);
   const skill = extractSkillMetadata(skillMarkdown);
@@ -889,7 +891,7 @@ function buildCatalog(pkg, docsContent, skillMarkdown) {
     mods: {
       "herdr-ui": {
         id: "herdr-ui",
-        path: "mods/herdr-ui",
+        path: MAIN_MOD_REL,
         manifest: mainModManifest,
         summary: "Standalone native GPUI component showcase and registry source mod.",
       },
@@ -960,7 +962,7 @@ function buildLlmsTxt(catalog) {
   lines.push(
     "",
     "## Companion Mod",
-    `- \`mods/herdr-ui-toast\`: ${catalog.mods["herdr-ui-toast"].summary} Transports: \`${catalog.mods["herdr-ui-toast"].transports.join("`, `")}\`.`,
+    `- \`${TOAST_MOD_REL}\`: ${catalog.mods["herdr-ui-toast"].summary} Transports: \`${catalog.mods["herdr-ui-toast"].transports.join("`, `")}\`.`,
     "",
     "## Declarative Artifact Schema",
     `- \`schema_version: ${catalog.schema.schemaVersion}\` (${catalog.schema.allowlistedBlockCount} allowlisted block types): \`${catalog.schema.blockTypes.map((b) => b.type).join("`, `")}\`.`,
@@ -1003,7 +1005,7 @@ function buildLlmsFullTxt(catalog, docsContent, toastReadme, skillMarkdown) {
           `| \`${c.name}\` | ${c.deps.length ? c.deps.map((d) => `\`${d}\``).join(", ") : "—"} | ${c.files.length ? c.files.map((f) => `\`${f}\``).join(", ") : c.aliasFor ? `alias (\`${c.aliasFor}\`)` : "preset"} | ${c.iconCount} | \`${c.installCommand}\` |`
       ),
       "",
-      `### Barrel Exports (\`mods/herdr-ui/ui/index.js\` — ${catalog.barrelExports.length} symbols)`,
+      `### Barrel Exports (\`${MAIN_MOD_REL}/ui/index.js\` —${catalog.barrelExports.length} symbols)`,
       "| Symbol | Kind | Module | Registry | Summary |",
       "| --- | --- | --- | --- | --- |",
       ...catalog.barrelExports.map(
@@ -1048,7 +1050,7 @@ function buildLlmsFullTxt(catalog, docsContent, toastReadme, skillMarkdown) {
   if (toastReadme) {
     sections.push(
       [
-        "<!-- source: mods/herdr-ui-toast/README.md -->",
+        `<!-- source: ${TOAST_MOD_REL}/README.md -->`,
         toastReadme.trim(),
       ].join("\n\n")
     );
@@ -1880,7 +1882,7 @@ export function buildDocs() {
       fs.copyFileSync(path.join(ASSETS_SRC_DIR, asset.file), path.join(destAssetsDir, asset.file));
     }
   }
-  const rootPreviewPath = path.join(ROOT_DIR, "preview.png");
+  const rootPreviewPath = path.join(ROOT_DIR, "gallery", "preview.png");
   if (fs.existsSync(rootPreviewPath)) {
     fs.copyFileSync(rootPreviewPath, path.join(OUT_DIR, "preview.png"));
   }

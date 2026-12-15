@@ -6,6 +6,17 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+/**
+ * Where each bundled mod lives in this repository. Each top-level folder is one
+ * herdr.dev/mods listing (its RECIPE.md, preview.png and mods/); the installed
+ * name under ~/.config/herdr-app/mods/ is still the folder's last segment.
+ */
+export const MOD_SOURCES = {
+  gallery: "gallery/mods/herdr-ui",
+  launcher: "gallery/mods/herdr-ui-launcher",
+  toast: "toast/mods/herdr-ui-toast",
+};
 const STATE = ".herdr-ui/gallery.json";
 export const SECTIONS = ["primitives", "forms", "data", "widgets", "flow", "quickstart"];
 const hash = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
@@ -146,9 +157,10 @@ function adoptLegacy(home, state) {
 
 function bundledWrites(home, state, root) {
   const writes = new Map();
-  for (const [key, base] of [["gallery", "herdr-ui"], ["toast", "herdr-ui-toast"], ["launcher", "herdr-ui-launcher"]]) {
-    for (const relative of sourceFiles(path.join(root, "mods", base))) {
-      let bytes = fs.readFileSync(path.join(root, "mods", base, relative));
+  for (const key of ["gallery", "toast", "launcher"]) {
+    const sourceDir = path.join(root, MOD_SOURCES[key]);
+    for (const relative of sourceFiles(sourceDir)) {
+      let bytes = fs.readFileSync(path.join(sourceDir, relative));
       if (/\.(js|json)$/.test(relative)) {
         let source = bytes.toString();
         for (const [kind, original] of [["launcher", "herdr-ui-launcher"], ["toast", "herdr-ui-toast"], ["gallery", "herdr-ui"]]) {

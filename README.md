@@ -221,9 +221,9 @@ Common flags: `--home <dir>`, `--registry <dir>`, `--force` / `-f`, `--json`, `-
 
 ---
 
-## Component Catalog (`mods/herdr-ui/ui/index.js`)
+## Component Catalog (`gallery/mods/herdr-ui/ui/index.js`)
 
-All symbols below are re-exported from `mods/herdr-ui/ui/index.js` (**293 named exports**, zero ESM collisions) and selectively emitted into consumer `ui/index.js` barrels by `bin/herdr-ui.mjs`.
+All symbols below are re-exported from `gallery/mods/herdr-ui/ui/index.js` (**293 named exports**, zero ESM collisions) and selectively emitted into consumer `ui/index.js` barrels by `bin/herdr-ui.mjs`.
 
 ### Config, Lifecycle & State (`config.js`, `lifecycle.js`, `ui-state-model.js`)
 - **Configuration:** `configureUI`, `uiConfig`, `iconPath`
@@ -284,15 +284,15 @@ All symbols below are re-exported from `mods/herdr-ui/ui/index.js` (**293 named 
 
 ---
 
-## Companion Toast Mod (`mods/herdr-ui-toast/`)
+## Companion Toast Mod (`toast/mods/herdr-ui-toast/`)
 
-`mods/herdr-ui-toast/` is an optional, self-contained native GPUI notification renderer for `herdr-ui` mods:
+`toast/mods/herdr-ui-toast/` is an optional, self-contained native GPUI notification renderer for `herdr-ui` mods:
 
 - Semantic styling for `info` (`ansi4`), `success` (`ansi2`), `warning` (`ansi3`), and `error` (`ansi1`) with level labels and bundled Lucide-style status SVGs (`info.svg`, `success.svg`, `warning.svg`, `error.svg`, `close.svg`).
 - Works with both timed `herdr.notify()` toasts and persistent (`timeout: null`) overlays via `createToastTransport()` / `ToastCenter.workbench("my-mod")`, which defaults to `mod: "herdr-ui-toast"`.
 - Supports Escape dismissal, explicit close button, optional clickable `action` (`herdr.run`), custom icons, and `alert`/`status` accessibility roles without modifying Herdr's shipped toast mod.
 
-Install by copying `mods/herdr-ui-toast/` to `~/.config/herdr-app/mods/herdr-ui-toast/` (or `$HERDR_APP_HOME/mods/herdr-ui-toast/`).
+Install by copying `toast/mods/herdr-ui-toast/` to `~/.config/herdr-app/mods/herdr-ui-toast/` (or `$HERDR_APP_HOME/mods/herdr-ui-toast/`).
 
 ---
 
@@ -306,18 +306,27 @@ npm test
 npm run docs:build
 
 # Validate all three native GPUI mods with Herdr
-herdr-app check ./mods/herdr-ui
-herdr-app check ./mods/herdr-ui-toast
-herdr-app check ./mods/herdr-ui-launcher
+herdr-app check ./gallery/mods/herdr-ui
+herdr-app check ./gallery/mods/herdr-ui-launcher
+herdr-app check ./toast/mods/herdr-ui-toast
 ```
+
+### Repository layout
+
+Each top-level mod folder is one [herdr.dev/mods](https://herdr.dev/mods) listing, with its own `RECIPE.md`, `preview.png` and `mods/`:
+
+- `gallery/`: the component gallery (`mods/herdr-ui`) and its command-palette launcher (`mods/herdr-ui-launcher`).
+- `toast/`: the companion notification renderer (`mods/herdr-ui-toast`).
+
+`bin/`, `scripts/`, `skills/` and `docs/` hold the CLI, the docs site builder, the Agent Skill and the reference docs.
 
 ---
 
 ## Documentation
 
-- **[Live Docs & Interactive Catalog](https://seidlr.github.io/herdr-ui/)** — Deployed documentation site with [`llms.txt`](https://seidlr.github.io/herdr-ui/llms.txt), [`llms-full.txt`](https://seidlr.github.io/herdr-ui/llms-full.txt), [`catalog.json`](https://seidlr.github.io/herdr-ui/catalog.json), and [`SKILL.md`](https://seidlr.github.io/herdr-ui/SKILL.md)
+- **[Live Docs](https://seidlr.github.io/herdr-ui/)** — Deployed documentation site with [`llms.txt`](https://seidlr.github.io/herdr-ui/llms.txt), [`llms-full.txt`](https://seidlr.github.io/herdr-ui/llms-full.txt), [`catalog.json`](https://seidlr.github.io/herdr-ui/catalog.json), and [`SKILL.md`](https://seidlr.github.io/herdr-ui/SKILL.md)
 - **[skills/herdr-ui/SKILL.md](skills/herdr-ui/SKILL.md)** — Standalone Agent Skill guide for coding agents building Herdr GPUI mods
-- **[RECIPE.md](RECIPE.md)** — Copy-paste recipes for every component tier (Tiers 1–12)
+- **[gallery/RECIPE.md](gallery/RECIPE.md)** — Copy-paste recipes for every component tier (Tiers 1–12)
 - **[ROADMAP.md](ROADMAP.md)** — Component, visualization & infrastructure roadmap (Phase 1 & Phase 2 shipped status + Next)
 - **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** — Herdr mod sandbox rules, `theme()` contract, responsive 340–900 px rules, `scopeUI`, data/link/Widget API infrastructure, and companion toast transport
 - **[docs/SCHEMA.md](docs/SCHEMA.md)** — Allowlisted Declarative Interactive Artifact / Dashboard JSON schema specification (`schema_version: 1`)
